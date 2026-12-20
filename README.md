@@ -114,6 +114,9 @@ Some things to know:
 
 One For All doesn't automate anything or give you information the game doesn't already show you. It changes other mods' settings and counts what's in your chat, inventory, scoreboard and tab list. That said, Hypixel's rules on mods are theirs to decide, and you use mods at your own risk.
 
+## Feature Suggestions
+Comment either on here or on Ko-fi if you want any specific feature added and I will add it if possible. 
+
 ## Reporting a problem
 
 Open an [issue](../../issues) and include:
@@ -124,9 +127,12 @@ Open an [issue](../../issues) and include:
 
 Please don't report One For All problems to the developers of the mods it reads. This is an unofficial mod, not made by or affiliated with any of them. The menu's look was inspired by Butcher's.
 
+## Disclaimer
+This mod is fully made by AI, specifically Claude. I know that many people don't like the use of AI, however I do not know Java and I do not know how to make these mods, and I do not have the time to learn to do so. This was supposed to be a mod I kept to myself, but I thought I might as well release it cuz why not. 
+
 ## Support
 
-One For All is free and always will be. If it saves you time and you'd like to say thanks, you can buy me a coffee on [Ko-fi](https://ko-fi.com/ofaskyblock). It's completely optional and doesn't unlock anything.
+One For All is free and always will be. If it saves you time and you'd like to say thanks, you can fund my Claude subscription on [Ko-fi](https://ko-fi.com/ofaskyblock). It's completely optional and doesn't unlock anything.
 
 ## Building
 
