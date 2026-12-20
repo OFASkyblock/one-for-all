@@ -96,14 +96,6 @@ One For All backs up your SkyBlock mods' settings files once each game and keeps
 
 Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapis`, `redstone`, `emerald`, `mithril_powder`, `gemstone_powder`, `glacite_powder`. Tab completes them.
 
-## Install
-
-1. Install [Fabric Loader](https://fabricmc.net/) 0.19 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft 26.2. If you use the Skyblocker modpack you already have both.
-2. Download `oneforall-<version>.jar` from [Releases](../../releases) and put it in your `mods` folder.
-3. Start the game and press Right Shift.
-
-[Mod Menu](https://modrinth.com/mod/modmenu) is optional. With it, One For All shows up in the mod list with its logo, and the menu can open other mods' own config screens the same way Mod Menu does.
-
 ## Status
 
 Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. Mining goals are new in 0.6.0.
