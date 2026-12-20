@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.2 (beta)
+
+**Fixed: the Mining Tracker counted your inventory again after changing servers.** When you warp or switch lobbies, Minecraft starts you with an empty inventory and Hypixel fills it back in a moment later. The tracker took the refill as mining, so every warp added everything you were carrying (a stack of Enchanted Emerald is 10,240 emeralds). It now waits 5 seconds after a server change before counting the inventory.
+
+Also no longer counted as mining:
+- Items you drop and pick back up within a minute.
+- A compactor's change when the game delivers it over two ticks.
+- Items that arrive just after you close a menu, such as a Bazaar buy or a trade.
+- Picking up your item or material stash.
+- Powder refunded by resetting your Heart of the Mountain.
+
+**Fixed: nothing counted from sacks if another mod hid the sack message.** SkyHanni's "Hide Sacks Change" and chat filters that hide "[Sacks]" messages stopped the tracker from seeing them. It now reads them either way.
+
+**New: `/ofa tracker debug`.** Shows every amount the tracker counts in chat, with where it came from (sack, inventory, scoreboard or tab list). Run it again to turn it off. If a count looks wrong, this shows why.
+
+If you set a goal on an earlier version, restart it with `/ofa goal <item> restart`.
+
 ## 0.6.1 (beta)
 
 **Fixed: the Mining Tracker counted sack drops several times.** Hypixel attaches the item list to several pieces of the "[Sacks] +N items" message, and each piece was counted, so anything going into your sacks came out two to four times too high. Goals finished far too early because of it. Each sack message is now read once.

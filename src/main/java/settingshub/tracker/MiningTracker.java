@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -101,6 +102,12 @@ public final class MiningTracker {
 	static final long SCOREBOARD_FRESH_MS = 10_000;
 	/** A sack message can come up to 30 seconds after the items went in. */
 	static final long SACK_DELAY_MS = 35_000;
+	/** After joining a server the inventory starts empty and fills in; don't count that. */
+	static final long SETTLE_MS = 5_000;
+	/** Items from a menu (Bazaar, trades, a sack) can land a moment after it closes. */
+	static final long MENU_GRACE_MS = 2_000;
+	/** Items that left the inventory outside a menu and come back this soon aren't new. */
+	static final long LOST_MS = 60_000;
 
 	private static final Pattern SACK_LINE = Pattern.compile("^\\s*([+-][\\d,]+) (.+?) \\((.+)\\)\\s*$");
 	private static final Pattern WITHDRAW = Pattern.compile("Moved ([\\d,]+) (.+?) from your Sacks to your inventory\\.?");
@@ -117,9 +124,23 @@ public final class MiningTracker {
 
 	private long supercraftAt = Long.MIN_VALUE / 2, stashAt = Long.MIN_VALUE / 2, bazaarAt = Long.MIN_VALUE / 2;
 	private String bazaarText = "";
+	private long settleUntil = Long.MIN_VALUE / 2, lastMenuAt = Long.MIN_VALUE / 2;
+	/** Dropped, or gone from the inventory some other way outside a menu. */
+	private final EnumMap<Resource, Long> lost = new EnumMap<>(Resource.class);
+	private long lostUntil;
+	private Consumer<String> debug;
 
 	private long activeMs, lastGainAt, lastTickAt;
 	private BiConsumer<Resource, Long> onGain;
+
+	/** Told what was counted and why, one line each, for "/ofa tracker debug". Null turns it off. */
+	public void debug(Consumer<String> listener) {
+		debug = listener;
+	}
+
+	public boolean debugging() {
+		return debug != null;
+	}
 
 	/** Told about everything counted, for goals. */
 	public void onGain(BiConsumer<Resource, Long> listener) {
@@ -147,7 +168,10 @@ public final class MiningTracker {
 			long amount = e.getValue() - minus.getOrDefault(r, 0L);
 			// Items you put in by hand from your inventory already counted when you picked them up
 			if (amount > 0 && now <= depositedUntil) amount -= consume(deposited, r, amount);
-			gain(r, amount, now);
+			// Same for items that left the inventory outside a menu: if they went into a sack, they
+			// were counted on the way in already
+			if (amount > 0 && now <= lostUntil) amount -= consume(lost, r, amount);
+			gain(r, amount, now, "sack");
 		}
 	}
 
@@ -196,6 +220,7 @@ public final class MiningTracker {
 		if (plain == null) return;
 		if (plain.startsWith("You Supercrafted ")) supercraftAt = now;
 		else if (plain.startsWith("You have successfully transferred your items from this stash to your sacks")) stashAt = now;
+		else if (plain.toLowerCase(Locale.ROOT).contains("stash")) settle(now);
 		else if (plain.startsWith("[Bazaar] Claimed ")) {
 			bazaarAt = now;
 			bazaarText = plain.toLowerCase(Locale.ROOT);
@@ -222,12 +247,14 @@ public final class MiningTracker {
 		}
 		EnumMap<Resource, Long> base = inventoryBase;
 		inventoryBase = now_;
-		if (base == null) return;
+		if (menuOpen) lastMenuAt = now;
+		if (base == null || now < settleUntil) return;
+		boolean menu = menuOpen || now - lastMenuAt < MENU_GRACE_MS;
 		for (Resource r : Resource.values()) {
 			if (r.powder) continue;
 			long diff = now_.getOrDefault(r, 0L) - base.getOrDefault(r, 0L);
 			if (diff == 0) continue;
-			if (menuOpen) {
+			if (menu) {
 				if (diff < 0 && sackMenu) {
 					if (now > depositedUntil) deposited.clear();
 					deposited.merge(r, -diff, Long::sum);
@@ -235,9 +262,16 @@ public final class MiningTracker {
 				}
 				continue;
 			}
-			if (diff < 0) continue;
+			if (diff < 0) {
+				// Dropped, or taken some way we can't see. If it comes back it isn't new.
+				if (now > lostUntil) lost.clear();
+				lost.merge(r, -diff, Long::sum);
+				lostUntil = now + LOST_MS;
+				continue;
+			}
 			if (now <= withdrawnUntil) diff -= consume(withdrawn, r, diff);
-			gain(r, diff, now);
+			if (diff > 0 && now <= lostUntil) diff -= consume(lost, r, diff);
+			gain(r, diff, now, "inventory");
 		}
 	}
 
@@ -255,15 +289,34 @@ public final class MiningTracker {
 		else if (now - scoreboardPowderAt < SCOREBOARD_FRESH_MS) return;
 		Long last = powderLast.put(r, amount);
 		if (last == null) return;
+		// Resetting the Heart of the Mountain refunds powder from a menu; that isn't mining
+		if (now - lastMenuAt < MENU_GRACE_MS) return;
 		long diff = amount - last;
-		if (diff > 0 && diff < POWDER_JUMP) gain(r, diff, now);
+		if (diff > 0 && diff < POWDER_JUMP) gain(r, diff, now, source == PowderSource.SCOREBOARD ? "scoreboard" : "tab list");
 	}
 
-	/** New world or server: forget what the inventory and powder looked like, keep the counts. */
-	public void resetBaselines() {
+	/**
+	 * New world or server: forget what the inventory and powder looked like, keep the counts, and
+	 * give the inventory a few seconds to load before counting anything from it.
+	 */
+	public void resetBaselines(long now) {
 		inventoryBase = null;
 		powderLast.clear();
 		withdrawn.clear();
+		lost.clear();
+		settle(now);
+	}
+
+	/** Watch the inventory without counting it for a few seconds. */
+	private void settle(long now) {
+		settleUntil = Math.max(settleUntil, now + SETTLE_MS);
+	}
+
+	/** A command the player sent, without the slash. */
+	public void onCommand(String command, long now) {
+		if (command == null) return;
+		String c = command.trim().toLowerCase(Locale.ROOT);
+		if (c.startsWith("pickupstash")) settle(now);
 	}
 
 	public void reset() {
@@ -315,8 +368,9 @@ public final class MiningTracker {
 
 	// ---- helpers ------------------------------------------------------------------------------
 
-	private void gain(Resource r, long amount, long now) {
+	private void gain(Resource r, long amount, long now, String source) {
 		if (amount <= 0) return;
+		if (debug != null) debug.accept("+" + String.format(Locale.ROOT, "%,d", amount) + " " + r.label + " from " + source);
 		totals.merge(r, amount, Long::sum);
 		if (lastGainAt == 0 || now - lastGainAt >= IDLE_MS) lastTickAt = now;
 		lastGainAt = now;

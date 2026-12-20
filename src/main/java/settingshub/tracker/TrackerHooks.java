@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
@@ -54,6 +55,7 @@ public final class TrackerHooks {
 	public static void register() {
 		TrackerConfig config = TrackerConfig.INSTANCE;
 		MiningTracker.INSTANCE.onGain(config.goals::add);
+		ClientSendMessageEvents.COMMAND.register(command -> MiningTracker.INSTANCE.onCommand(command, System.currentTimeMillis()));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
 			if (config.goals.dirty()) config.save();
 		});
@@ -65,6 +67,15 @@ public final class TrackerHooks {
 				Hub.LOG.debug("[One For All] tracker couldn't read a chat message", e);
 			}
 		});
+		// SkyHanni's "Hide Sacks Change" and chat filters cancel the sack message; it still counts
+		ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
+			if (overlay) return;
+			try {
+				onChat(message);
+			} catch (RuntimeException e) {
+				Hub.LOG.debug("[One For All] tracker couldn't read a hidden chat message", e);
+			}
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			try {
 				tick(mc);
@@ -74,6 +85,21 @@ public final class TrackerHooks {
 		});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath(Hub.MOD_ID, "mining_tracker"), (g, delta) -> render(g));
+	}
+
+	/** "/ofa tracker debug": every counted gain is said in chat. Returns whether it's now on. */
+	public static boolean toggleDebug() {
+		MiningTracker t = MiningTracker.INSTANCE;
+		if (t.debugging()) {
+			t.debug(null);
+			return false;
+		}
+		t.debug(line -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null) mc.player.sendSystemMessage(Component.literal("§8[OFA debug]§7 " + line));
+			Hub.LOG.info("[One For All] tracker: {}", line);
+		});
+		return true;
 	}
 
 	// ---- chat ---------------------------------------------------------------------------------
@@ -110,7 +136,7 @@ public final class TrackerHooks {
 		long now = System.currentTimeMillis();
 		if (mc.level != lastLevel) {
 			lastLevel = mc.level;
-			t.resetBaselines();
+			t.resetBaselines(now);
 			area = null;
 		}
 		if (mc.player == null || mc.level == null) return;

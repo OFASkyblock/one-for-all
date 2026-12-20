@@ -69,6 +69,76 @@ public final class TrackerTest {
 		t.onSackHovers(List.of(ironHover), t0 + 40_000);
 		check(t.total(Resource.IRON) == 1_000, "and mining afterwards does");
 
+		System.out.println("Things that aren't mining:");
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of("ENCHANTED_EMERALD", 64), false, false, t0);
+		t.resetBaselines(t0 + 1_000);
+		// A new server: the inventory is empty for a moment, then Hypixel fills it back in
+		t.onInventory(Map.of(), false, false, t0 + 1_050);
+		t.onInventory(Map.of("ENCHANTED_EMERALD", 64), false, false, t0 + 2_500);
+		check(t.total(Resource.EMERALD) == 0, "changing servers doesn't count your whole inventory again: " + t.total(Resource.EMERALD));
+		t.onInventory(Map.of("ENCHANTED_EMERALD", 64, "EMERALD", 30), false, false, t0 + 7_000);
+		check(t.total(Resource.EMERALD) == 30, "mining after the inventory has loaded counts");
+
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of("EMERALD", 64), false, false, t0);
+		t.onInventory(Map.of("EMERALD", 0), false, false, t0 + 1_000);
+		t.onInventory(Map.of("EMERALD", 64), false, false, t0 + 5_000);
+		check(t.total(Resource.EMERALD) == 0, "dropping items and picking them back up isn't mining");
+		t.onInventory(Map.of("EMERALD", 100), false, false, t0 + 6_000);
+		check(t.total(Resource.EMERALD) == 36, "picking up more than you dropped counts the extra");
+
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of("IRON_INGOT", 160), false, false, t0);
+		// The compactor's two changes can arrive a tick apart
+		t.onInventory(Map.of("IRON_INGOT", 0), false, false, t0 + 50);
+		t.onInventory(Map.of("ENCHANTED_IRON", 1), false, false, t0 + 100);
+		check(t.total(Resource.IRON) == 0, "a compactor whose two changes land in different ticks doesn't count 160 iron: " + t.total(Resource.IRON));
+
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of(), false, false, t0);
+		t.onInventory(Map.of(), true, false, t0 + 50);
+		// Bought from the Bazaar, menu closed, the items land a moment later
+		t.onInventory(Map.of("ENCHANTED_GOLD", 10), false, false, t0 + 600);
+		check(t.total(Resource.GOLD) == 0, "items arriving just after a menu closes don't count: " + t.total(Resource.GOLD));
+		t.onInventory(Map.of("ENCHANTED_GOLD", 10, "GOLD_INGOT", 5), false, false, t0 + 3_000);
+		check(t.total(Resource.GOLD) == 5, "but a few seconds later things count again");
+
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of(), false, false, t0);
+		t.onCommand("pickupstash", t0 + 100);
+		t.onInventory(Map.of("COAL", 640), false, false, t0 + 600);
+		check(t.total(Resource.COAL) == 0, "picking up your stash doesn't count");
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of(), false, false, t0);
+		t.onChat("You picked up 640 items from your material stash!", t0 + 100);
+		t.onInventory(Map.of("COAL", 640), false, false, t0 + 600);
+		check(t.total(Resource.COAL) == 0, "also when it's picked up by clicking the chat message");
+
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of(), false, false, t0);
+		t.onInventory(Map.of("EMERALD", 20), false, false, t0 + 100);
+		// If an item passes through the inventory on its way into a sack, it was counted on the way in
+		t.onInventory(Map.of(), false, false, t0 + 200);
+		t.onSackAdded("Added items:\n  +20 Emerald (Mining Sack)", t0 + 20_000);
+		check(t.total(Resource.EMERALD) == 20, "an item that goes from the inventory into a sack counts once: " + t.total(Resource.EMERALD));
+
+		t = new MiningTrackerAccess().make();
+		t.onPowder("Mithril", 1_000, PowderSource.SCOREBOARD, t0);
+		t.onInventory(Map.of(), true, false, t0 + 400);
+		t.onPowder("Mithril", 150_000, PowderSource.SCOREBOARD, t0 + 500);
+		check(t.total(Resource.MITHRIL_POWDER) == 0, "powder refunded from the Heart of the Mountain menu isn't mined");
+		t.onPowder("Mithril", 150_300, PowderSource.SCOREBOARD, t0 + 5_000);
+		check(t.total(Resource.MITHRIL_POWDER) == 300, "powder after the menu closes counts");
+
+		t = new MiningTrackerAccess().make();
+		List<String> said = new java.util.ArrayList<>();
+		t.debug(said::add);
+		t.onSackAdded("Added items:\n  +1,200 Mithril (Mining Sack)", t0);
+		t.onInventory(Map.of(), false, false, t0);
+		t.onInventory(Map.of("TITANIUM_ORE", 2), false, false, t0 + 100);
+		check(said.equals(List.of("+1,200 Mithril from sack", "+2 Titanium from inventory")), "debug says what was counted and where from: " + said);
+
 		System.out.println("Inventory:");
 		t = new MiningTrackerAccess().make();
 		t.onInventory(Map.of("IRON_INGOT", 10), false, false, t0);

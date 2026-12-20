@@ -47,6 +47,9 @@ A box on screen that counts what you mine, with a rate per hour and a timer that
 - Counts what goes into your sacks and what lands in your inventory. Taking items out of your sacks isn't counted as mining, and neither is anything that changes while a chest, trade or other menu is open.
 - Powder comes from the scoreboard, or from the tab list's Powders widget if your scoreboard doesn't show it.
 - Shows up in the Dwarven Mines, Crystal Hollows, Mineshafts, Gold Mine and Deep Caverns, or anywhere you've mined in the last 10 minutes. You can move it, resize it and pick which items it shows.
+- Keep Hypixel's sack notifications on (in `/settings`). The tracker reads them to see what went into your sacks. Hiding them with SkyHanni or a chat filter is fine.
+- Not counted: items from menus (Bazaar, trades, storage), supercrafting, Bazaar claims, your stash, items you drop and pick back up, and powder refunds.
+- If a number looks wrong, `/ofa tracker debug` shows every amount it counts and where it came from.
 
 ### Mining goals
 
@@ -85,6 +88,7 @@ One For All backs up your SkyBlock mods' settings files once each game and keeps
 | `/ofa <search>` | Opens the menu with a search, like `/ofa croesus` |
 | `/ofa tracker` | Opens the menu at the Mining Tracker's settings |
 | `/ofa tracker reset` | Resets the tracker's counts and timer (goals keep their progress) |
+| `/ofa tracker debug` | Shows every amount the tracker counts in chat, with where it came from |
 | `/ofa goal` | Lists your goals |
 | `/ofa goal <item> <amount>` | Sets a goal, like `/ofa goal titanium 5k` |
 | `/ofa goal <item> clear` | Removes a goal |

@@ -68,6 +68,12 @@ public final class SettingsHubClient implements ClientModInitializer {
 									MiningTracker.INSTANCE.reset();
 									context.getSource().sendFeedback(Component.literal("§6[One For All]§r Mining tracker reset."));
 									return 1;
+								}))
+								.then(ClientCommands.literal("debug").executes(context -> {
+									boolean on = TrackerHooks.toggleDebug();
+									context.getSource().sendFeedback(Component.literal("§6[One For All]§r Tracker debug "
+											+ (on ? "on: every count is shown in chat with where it came from. /ofa tracker debug again to stop." : "off.")));
+									return 1;
 								})))
 						.then(ClientCommands.literal("goal")
 								.executes(context -> {
