@@ -24,6 +24,8 @@ import settingshub.adapter.YaclAdapter;
 public final class Hub {
 	public static final Logger LOG = LoggerFactory.getLogger("One For All");
 	public static final String MOD_ID = "oneforall";
+	/** Where the menu's "Ko-fi" link goes. */
+	public static final String DONATE_URL = "https://ko-fi.com/ofaskyblock";
 
 	/** Mods that are always treated as Skyblock mods, whatever their description says. */
 	private static final Set<String> KNOWN = Set.of(

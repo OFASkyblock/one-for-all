@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import settingshub.core.Backups;
 import settingshub.core.Feature;
 import settingshub.core.History;
+import settingshub.core.Hub;
 import settingshub.core.Impl;
 import settingshub.core.Library;
 import settingshub.core.ModEntry;
@@ -38,12 +39,16 @@ public final class HubView {
 		void openInMod(Impl impl);
 
 		String version();
+
+		/** Opens a web page, after the game's usual "open this link?" prompt. */
+		default void openLink(String url) {}
 	}
 
 	// ---- colours ---------------------------------------------------------------------------
 	static final int GOLD = 0xFFE8B04A, GOLD_BRIGHT = 0xFFFFD98A;
 	static final int TEXT = 0xFFECEFF2, DIM = 0xFF9AA3AD, FAINT = 0xFF646C76, RED = 0xFFE0503A;
 	static final int PANEL_TOP = 0xF41B1F26, PANEL_BOTTOM = 0xF40A0C10;
+	static final int KOFI = 0xFFFF5E5B;
 	static final int SWITCH_OFF = 0xFF3A414A, TRACK = 0xFF2A3038;
 
 	// ---- sizes -----------------------------------------------------------------------------
@@ -315,7 +320,21 @@ public final class HubView {
 			bx = button(d, bx - 3, sy, conflicts + (conflicts == 1 ? " conflict" : " conflicts"), RED, mx, my, () -> showSpecial(Special.CONFLICTS),
 					List.of("Features switched on in more than one mod at once,", "so they run twice. Click to see them."));
 		}
-		d.text(fit(d, String.format("%,d features from %d mods", lib.features.size(), modCount), bx - 6 - x), x, ty, FAINT, false, false);
+		// A quiet donate link: faint like the text next to it, pink only under the mouse
+		String kofi = "Ko-fi";
+		int kw = 7 + 3 + d.width(kofi, false);
+		int kx = bx - 8 - kw;
+		// On a narrow window it steps aside rather than crowd the title
+		if (kx >= x + 4) {
+			boolean kofiHover = !popupOpen() && within(mx, my, kx - 2, sy, kx + kw + 2, sy + 14);
+			heart(d, kx, ty + 1, kofiHover ? KOFI : FAINT);
+			d.text(kofi, kx + 10, ty, kofiHover ? TEXT : FAINT, false, false);
+			hit(kx - 2, sy, kx + kw + 2, sy + 14, c -> host.openLink(Hub.DONATE_URL),
+					List.of("Support One For All on Ko-fi.", "Completely optional, it doesn't unlock anything."));
+		} else {
+			kx = bx;
+		}
+		d.text(fit(d, String.format("%,d features from %d mods", lib.features.size(), modCount), kx - 8 - x), x, ty, FAINT, false, false);
 		boolean hover = within(mx, my, sx, sy, sx + sw, sy + sh);
 		d.fill(sx, sy, sx + sw, sy + sh, 0x50000000);
 		outline(d, sx, sy, sw, sh, searchFocused ? withAlpha(GOLD, 0xC0) : hover ? 0x50FFFFFF : 0x28FFFFFF);
@@ -1453,6 +1472,16 @@ public final class HubView {
 		d.fill(x + 4, y + 5, x + 6, y + 6, color);
 		d.fill(x + 1, y + 6, x + 2, y + 7, color);
 		d.fill(x + 5, y + 6, x + 6, y + 7, color);
+	}
+
+	/** A 7 x 6 pixel heart. */
+	private static void heart(Draw d, int x, int y, int color) {
+		d.fill(x + 1, y, x + 3, y + 1, color);
+		d.fill(x + 4, y, x + 6, y + 1, color);
+		d.fill(x, y + 1, x + 7, y + 3, color);
+		d.fill(x + 1, y + 3, x + 6, y + 4, color);
+		d.fill(x + 2, y + 4, x + 5, y + 5, color);
+		d.fill(x + 3, y + 5, x + 4, y + 6, color);
 	}
 
 	private void drawFooter(Draw d) {

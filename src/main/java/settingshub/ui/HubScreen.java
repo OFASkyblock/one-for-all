@@ -89,6 +89,12 @@ public final class HubScreen extends Screen implements HubView.Host {
 	}
 
 	@Override
+	public void openLink(String url) {
+		// Asks first, then comes back here
+		net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(this, url);
+	}
+
+	@Override
 	public String version() {
 		if (version == null) {
 			version = FabricLoader.getInstance().getModContainer(Hub.MOD_ID)

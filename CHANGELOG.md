@@ -15,6 +15,8 @@ Also no longer counted as mining:
 
 **New: `/ofa tracker debug`.** Shows every amount the tracker counts in chat, with where it came from (sack, inventory, scoreboard or tab list). Run it again to turn it off. If a count looks wrong, this shows why.
 
+**New: a Ko-fi link in the menu.** A small, faint "Ko-fi" next to the Undo and Backups buttons. Clicking it asks before opening anything, and it hides on small windows. Donating is optional and doesn't unlock anything.
+
 If you set a goal on an earlier version, restart it with `/ofa goal <item> restart`.
 
 ## 0.6.1 (beta)
