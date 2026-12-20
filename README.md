@@ -36,7 +36,7 @@ Other mods that use YACL or ResourcefulConfig usually show up too. You don't nee
 
 ## One For All's own features
 
-These are things One For All adds on top of reading other mods' settings. You'll find their settings in the menu under **Mining > Mining Tracker**, next to everything else.
+These are things One For All adds on top of reading other mods' settings. Find these settings at the top in the One For All category.
 
 ### Mining Tracker
 
