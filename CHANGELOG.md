@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1 (beta)
+
+**Fixed: the Mining Tracker counted sack drops several times.** Hypixel attaches the item list to several pieces of the "[Sacks] +N items" message, and each piece was counted, so anything going into your sacks came out two to four times too high. Goals finished far too early because of it. Each sack message is now read once.
+
+If you set a goal before this version, its progress is inflated. Start it again with `/ofa goal <item> restart`.
+
+Also no longer counted as mining:
+- Supercrafting. Turning 16,000 Iron into 100 Enchanted Iron used to count as 16,000 iron mined.
+- Items claimed from the Bazaar into your sacks.
+- Moving your stash into your sacks.
+
+**Other changes**
+- The mod's Mod Menu page has a Ko-fi link.
+
 ## 0.6.0 (beta)
 
 **New: mining goals.** Set a goal like "100k Mithril" and the Mining Tracker shows a progress bar, how much is left, and how long it'll take at your current rate. You get a chat message when you reach it.

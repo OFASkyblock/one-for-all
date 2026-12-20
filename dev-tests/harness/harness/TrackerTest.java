@@ -40,6 +40,35 @@ public final class TrackerTest {
 		t.onSackAdded("Added items:\n  -50 Mithril (Mining Sack)", t0);
 		check(t.total(Resource.MITHRIL) == 120, "removals don't count");
 
+		System.out.println("Sack messages, counted once:");
+		t = new MiningTrackerAccess().make();
+		String ironHover = "Added items:\n  +1,000 Iron Ingot (Mining Sack)\n\nThis message can be disabled in the settings.";
+		// Hypixel puts the same hover on several pieces of "+1,000 items"
+		t.onSackHovers(java.util.Arrays.asList(null, ironHover, ironHover, ironHover, ironHover), t0);
+		check(t.total(Resource.IRON) == 1_000, "the same hover on four pieces of the message counts once: " + t.total(Resource.IRON));
+		t.onSackHovers(List.of("Removed items:\n  -64 Iron Ingot (Mining Sack)", ironHover, "Removed items:\n  -64 Iron Ingot (Mining Sack)"), t0 + 1_000);
+		check(t.total(Resource.IRON) == 2_000, "a removed part doesn't take anything away: " + t.total(Resource.IRON));
+
+		t = new MiningTrackerAccess().make();
+		t.onChat("You Supercrafted Enchanted Iron x100!", t0);
+		t.onSackHovers(List.of("Added items:\n  +100 Enchanted Iron (Mining Sack)\n  +300 Iron Ingot (Mining Sack)",
+				"Removed items:\n  -16,000 Iron Ingot (Mining Sack)"), t0 + 20_000);
+		check(t.total(Resource.IRON) == 300, "supercrafting Enchanted Iron isn't 16,000 iron mined, but the 300 mined alongside still count: " + t.total(Resource.IRON));
+		t.onSackHovers(List.of("Added items:\n  +100 Enchanted Iron (Mining Sack)", "Removed items:\n  -16,000 Iron Ingot (Mining Sack)"), t0 + 60_000);
+		check(t.total(Resource.IRON) == 16_300, "but long after a supercraft the sack message counts as usual");
+
+		t = new MiningTrackerAccess().make();
+		t.onChat("[Bazaar] Claimed 640x Enchanted Iron worth 1,200,000 coins bought for 1,875 each!", t0);
+		t.onSackHovers(List.of("Added items:\n  +640 Enchanted Iron (Mining Sack)\n  +50 Mithril (Mining Sack)"), t0 + 5_000);
+		check(t.total(Resource.IRON) == 0 && t.total(Resource.MITHRIL) == 50, "items claimed from the Bazaar don't count, other items in the same message do");
+
+		t = new MiningTrackerAccess().make();
+		t.onChat("You have successfully transferred your items from this stash to your sacks!", t0);
+		t.onSackHovers(List.of("Added items:\n  +2,000 Iron Ingot (Mining Sack)"), t0 + 5_000);
+		check(t.total(Resource.IRON) == 0, "moving your stash into your sacks doesn't count");
+		t.onSackHovers(List.of(ironHover), t0 + 40_000);
+		check(t.total(Resource.IRON) == 1_000, "and mining afterwards does");
+
 		System.out.println("Inventory:");
 		t = new MiningTrackerAccess().make();
 		t.onInventory(Map.of("IRON_INGOT", 10), false, false, t0);

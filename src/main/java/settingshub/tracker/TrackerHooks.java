@@ -83,15 +83,15 @@ public final class TrackerHooks {
 		String plain = strip(message.getString());
 		MiningTracker t = MiningTracker.INSTANCE;
 		if (plain.startsWith("[Sacks]")) {
-			// The items are listed in the hover text of the "+N items" part
+			// The items are listed in the hover text of the "+N items" and "-N items" parts. Several
+			// pieces of the text carry the same hover; the tracker reads one of each kind.
 			List<Component> parts = new ArrayList<>();
 			collect(message, parts, 0);
+			List<String> hovers = new ArrayList<>();
 			for (Component part : parts) {
-				if (part.getStyle().getHoverEvent() instanceof HoverEvent.ShowText show) {
-					String hover = strip(show.value().getString());
-					if (hover.startsWith("Added")) t.onSackAdded(hover, now);
-				}
+				if (part.getStyle().getHoverEvent() instanceof HoverEvent.ShowText show) hovers.add(strip(show.value().getString()));
 			}
+			t.onSackHovers(hovers, now);
 			return;
 		}
 		t.onChat(plain, now);

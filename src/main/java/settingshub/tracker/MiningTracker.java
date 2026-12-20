@@ -99,6 +99,8 @@ public final class MiningTracker {
 	/** A powder jump bigger than this is a profile switch or a fresh read, not mining. */
 	static final long POWDER_JUMP = 200_000;
 	static final long SCOREBOARD_FRESH_MS = 10_000;
+	/** A sack message can come up to 30 seconds after the items went in. */
+	static final long SACK_DELAY_MS = 35_000;
 
 	private static final Pattern SACK_LINE = Pattern.compile("^\\s*([+-][\\d,]+) (.+?) \\((.+)\\)\\s*$");
 	private static final Pattern WITHDRAW = Pattern.compile("Moved ([\\d,]+) (.+?) from your Sacks to your inventory\\.?");
@@ -113,6 +115,9 @@ public final class MiningTracker {
 	private final EnumMap<Resource, Long> powderLast = new EnumMap<>(Resource.class);
 	private long scoreboardPowderAt = Long.MIN_VALUE / 2;
 
+	private long supercraftAt = Long.MIN_VALUE / 2, stashAt = Long.MIN_VALUE / 2, bazaarAt = Long.MIN_VALUE / 2;
+	private String bazaarText = "";
+
 	private long activeMs, lastGainAt, lastTickAt;
 	private BiConsumer<Resource, Long> onGain;
 
@@ -124,28 +129,77 @@ public final class MiningTracker {
 	// ---- input --------------------------------------------------------------------------------
 
 	/**
-	 * The hover text of a "[Sacks]" message's added part, as plain text: "Added items:" and then
-	 * lines like "  +12 Mithril (Mining Sack)".
+	 * One "[Sacks]" message. {@code added} and {@code removed} are the plain hover texts of its
+	 * "+N items" and "-N items" parts ("Added items:" then lines like "  +12 Mithril (Mining Sack)"),
+	 * null when the message has no such part. Call this once per message, with one hover each:
+	 * Hypixel puts the same hover on several pieces of the text.
 	 */
+	public void onSackMessage(String added, String removed, long now) {
+		// Moving a stash into your sacks isn't mining
+		if (now - stashAt < SACK_DELAY_MS) return;
+		EnumMap<Resource, Long> plus = sackLines(added, '+', now);
+		if (plus.isEmpty()) return;
+		// Supercrafting takes the base items out of your sacks and puts the enchanted ones in
+		boolean crafted = now - supercraftAt < SACK_DELAY_MS;
+		EnumMap<Resource, Long> minus = crafted ? sackLines(removed, '-', now) : new EnumMap<>(Resource.class);
+		for (var e : plus.entrySet()) {
+			Resource r = e.getKey();
+			long amount = e.getValue() - minus.getOrDefault(r, 0L);
+			// Items you put in by hand from your inventory already counted when you picked them up
+			if (amount > 0 && now <= depositedUntil) amount -= consume(deposited, r, amount);
+			gain(r, amount, now);
+		}
+	}
+
+	/**
+	 * Every hover text found in one "[Sacks]" message, in order. Hypixel puts the same hover on
+	 * several pieces of the "+N items" text, so only the first "Added" and the first "Removed"
+	 * hover are read; counting each piece counted everything two to four times.
+	 */
+	public void onSackHovers(List<String> hovers, long now) {
+		String added = null, removed = null;
+		for (String h : hovers) {
+			if (h == null) continue;
+			if (added == null && h.startsWith("Added")) added = h;
+			else if (removed == null && h.startsWith("Removed")) removed = h;
+		}
+		onSackMessage(added, removed, now);
+	}
+
+	/** The added part of a sack message on its own. */
 	public void onSackAdded(String hover, long now) {
-		if (hover == null) return;
+		onSackMessage(hover, null, now);
+	}
+
+	/** Totals by resource from one sack hover, in base items, skipping what came from the Bazaar. */
+	private EnumMap<Resource, Long> sackLines(String hover, char sign, long now) {
+		EnumMap<Resource, Long> out = new EnumMap<>(Resource.class);
+		if (hover == null) return out;
+		boolean bazaar = now - bazaarAt < SACK_DELAY_MS;
 		for (String line : hover.split("\n")) {
 			Matcher m = SACK_LINE.matcher(line);
-			if (!m.matches()) continue;
-			long delta = parse(m.group(1));
+			if (!m.matches() || m.group(1).charAt(0) != sign) continue;
+			long delta = parse(m.group(1).substring(1));
 			if (delta <= 0) continue;
-			Unit unit = BY_NAME.get(m.group(2).trim().toLowerCase(Locale.ROOT));
+			String name = m.group(2).trim().toLowerCase(Locale.ROOT);
+			Unit unit = BY_NAME.get(name);
 			if (unit == null) continue;
-			long amount = delta * unit.weight();
-			// Items you put in by hand from your inventory already counted when you picked them up
-			if (now <= depositedUntil) amount -= consume(deposited, unit.resource(), amount);
-			gain(unit.resource(), amount, now);
+			// "[Bazaar] Claimed 640x Enchanted Iron ..." lands in your sacks too
+			if (bazaar && bazaarText.contains(name)) continue;
+			out.merge(unit.resource(), delta * unit.weight(), Long::sum);
 		}
+		return out;
 	}
 
 	/** Any chat line: catches "Moved 64 Mithril from your Sacks to your inventory." */
 	public void onChat(String plain, long now) {
 		if (plain == null) return;
+		if (plain.startsWith("You Supercrafted ")) supercraftAt = now;
+		else if (plain.startsWith("You have successfully transferred your items from this stash to your sacks")) stashAt = now;
+		else if (plain.startsWith("[Bazaar] Claimed ")) {
+			bazaarAt = now;
+			bazaarText = plain.toLowerCase(Locale.ROOT);
+		}
 		Matcher m = WITHDRAW.matcher(plain);
 		if (!m.find()) return;
 		Unit unit = BY_NAME.get(m.group(2).trim().toLowerCase(Locale.ROOT));
