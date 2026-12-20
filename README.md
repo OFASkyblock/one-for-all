@@ -98,7 +98,7 @@ Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapi
 
 ## Status
 
-Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. Mining goals are new in 0.6.0.
+Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The Mining Tracker's counting was reworked in 1.0.0. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
 
 Some things to know:
 

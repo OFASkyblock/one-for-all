@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.6.2 (beta)
+## 1.0.0
+
+The first full release. One For All is out of beta: it's been used in-game on Hypixel with SkyHanni, Skyblocker, Feesh, SkyOcean, SBO, Butcher and Odin. This version also fixes the Mining Tracker counting things you didn't mine, like your inventory after a warp, dropped items and things from menus.
 
 **Fixed: the Mining Tracker counted your inventory again after changing servers.** When you warp or switch lobbies, Minecraft starts you with an empty inventory and Hypixel fills it back in a moment later. The tracker took the refill as mining, so every warp added everything you were carrying (a stack of Enchanted Emerald is 10,240 emeralds). It now waits 5 seconds after a server change before counting the inventory.
 
@@ -15,7 +17,7 @@ Also no longer counted as mining:
 
 **New: `/ofa tracker debug`.** Shows every amount the tracker counts in chat, with where it came from (sack, inventory, scoreboard or tab list). Run it again to turn it off. If a count looks wrong, this shows why.
 
-**New: a Ko-fi link in the menu.** A small, faint "Ko-fi" next to the Undo and Backups buttons. Clicking it asks before opening anything, and it hides on small windows. Donating is optional and doesn't unlock anything.
+**New: a donate link in the menu.** A small, faint "Donate" next to the Undo and Backups buttons, which goes to Ko-fi. Clicking it asks before opening anything, and it hides on small windows. Donating is optional and doesn't unlock anything.
 
 If you set a goal on an earlier version, restart it with `/ofa goal <item> restart`.
 

@@ -321,7 +321,7 @@ public final class HubView {
 					List.of("Features switched on in more than one mod at once,", "so they run twice. Click to see them."));
 		}
 		// A quiet donate link: faint like the text next to it, pink only under the mouse
-		String kofi = "Ko-fi";
+		String kofi = "Donate";
 		int kw = 7 + 3 + d.width(kofi, false);
 		int kx = bx - 8 - kw;
 		// On a narrow window it steps aside rather than crowd the title
