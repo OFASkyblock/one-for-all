@@ -1,0 +1,289 @@
+package settingshub.tracker;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Counts what you mine this session: ores (by their base item, so an Enchanted Diamond counts as
+ * 160 Diamonds) and powder.
+ *
+ * Where the numbers come from:
+ * <ul>
+ * <li>Hypixel's "[Sacks]" chat message, whose hover lists what went into your sacks.</li>
+ * <li>Your inventory, for items that didn't go into a sack. Only gains count, only while no
+ * menu is open, and totals are compared in base-item terms so a compactor squashing 160 Diamonds
+ * into an Enchanted Diamond isn't counted twice.</li>
+ * <li>Powder totals from the scoreboard (or the tab list's Powders widget when the scoreboard
+ * doesn't show them); the tracker counts how much they go up.</li>
+ * </ul>
+ * No Minecraft in here, so it can be tested on its own.
+ */
+public final class MiningTracker {
+	public static final MiningTracker INSTANCE = new MiningTracker();
+
+	public enum Resource {
+		MITHRIL("Mithril", "prismarine_crystals", 0xFF6FD3C1, false),
+		TITANIUM("Titanium", "iron_nugget", 0xFFE6E6E6, false),
+		DIAMOND("Diamond", "diamond", 0xFF5DE3E0, false),
+		GOLD("Gold", "gold_ingot", 0xFFF4C542, false),
+		IRON("Iron", "iron_ingot", 0xFFD8D8D8, false),
+		COAL("Coal", "coal", 0xFF8A8A8A, false),
+		LAPIS("Lapis", "lapis_lazuli", 0xFF4A6FE0, false),
+		REDSTONE("Redstone", "redstone", 0xFFE0453A, false),
+		EMERALD("Emerald", "emerald", 0xFF3FD46A, false),
+		MITHRIL_POWDER("Mithril Powder", "lime_dye", 0xFF4FBF3A, true),
+		GEMSTONE_POWDER("Gemstone Powder", "magenta_dye", 0xFFE070E0, true),
+		GLACITE_POWDER("Glacite Powder", "light_blue_dye", 0xFF7FD0F0, true);
+
+		public final String label, icon;
+		public final int color;
+		public final boolean powder;
+
+		Resource(String label, String icon, int color, boolean powder) {
+			this.label = label;
+			this.icon = icon;
+			this.color = color;
+			this.powder = powder;
+		}
+	}
+
+	/** One item that is (part of) a resource, and how many base items it's worth. */
+	record Unit(Resource resource, long weight) {}
+
+	private static final Map<String, Unit> BY_ID = new HashMap<>();
+	private static final Map<String, Unit> BY_NAME = new HashMap<>();
+
+	private static void ore(Resource r, String baseId, String baseName, String enchId, String enchName, String blockId, String blockName) {
+		put(r, 1, baseId, baseName);
+		put(r, 160, enchId, enchName);
+		if (blockId != null) put(r, 160 * 160, blockId, blockName);
+	}
+
+	private static void put(Resource r, long weight, String id, String name) {
+		BY_ID.put(id, new Unit(r, weight));
+		for (String n : name.split("\\|")) BY_NAME.put(n.toLowerCase(Locale.ROOT), new Unit(r, weight));
+	}
+
+	static {
+		// Ids and recipes from the NEU item repository: every "Enchanted" step is 160 of the one before
+		ore(Resource.MITHRIL, "MITHRIL_ORE", "Mithril", "ENCHANTED_MITHRIL", "Enchanted Mithril", null, null);
+		ore(Resource.TITANIUM, "TITANIUM_ORE", "Titanium", "ENCHANTED_TITANIUM", "Enchanted Titanium", null, null);
+		ore(Resource.DIAMOND, "DIAMOND", "Diamond", "ENCHANTED_DIAMOND", "Enchanted Diamond", "ENCHANTED_DIAMOND_BLOCK", "Enchanted Diamond Block");
+		ore(Resource.GOLD, "GOLD_INGOT", "Gold Ingot", "ENCHANTED_GOLD", "Enchanted Gold Ingot|Enchanted Gold", "ENCHANTED_GOLD_BLOCK", "Enchanted Gold Block");
+		ore(Resource.IRON, "IRON_INGOT", "Iron Ingot", "ENCHANTED_IRON", "Enchanted Iron Ingot|Enchanted Iron", "ENCHANTED_IRON_BLOCK", "Enchanted Iron Block");
+		ore(Resource.COAL, "COAL", "Coal", "ENCHANTED_COAL", "Enchanted Coal", "ENCHANTED_COAL_BLOCK", "Enchanted Coal Block");
+		ore(Resource.LAPIS, "INK_SACK:4", "Lapis Lazuli", "ENCHANTED_LAPIS_LAZULI", "Enchanted Lapis Lazuli", "ENCHANTED_LAPIS_LAZULI_BLOCK", "Enchanted Lapis Lazuli Block|Enchanted Lapis Block");
+		put(Resource.LAPIS, 1, "INK_SACK-4", "Lapis Lazuli");
+		ore(Resource.REDSTONE, "REDSTONE", "Redstone|Redstone Dust", "ENCHANTED_REDSTONE", "Enchanted Redstone|Enchanted Redstone Dust", "ENCHANTED_REDSTONE_BLOCK", "Enchanted Redstone Block");
+		ore(Resource.EMERALD, "EMERALD", "Emerald", "ENCHANTED_EMERALD", "Enchanted Emerald", "ENCHANTED_EMERALD_BLOCK", "Enchanted Emerald Block");
+	}
+
+	/** Whether the inventory scan needs to look at an item with this SkyBlock id. */
+	public static boolean tracks(String skyblockId) {
+		return skyblockId != null && BY_ID.containsKey(skyblockId);
+	}
+
+	/** Stop counting time this long after the last gain. */
+	static final long IDLE_MS = 60_000;
+	/** Withdrawn-from-sacks amounts wait this long to be matched by an inventory gain. */
+	static final long WITHDRAW_MS = 5_000;
+	/** Items taken out of the inventory in a sack menu wait this long for the sack message. */
+	static final long DEPOSIT_MS = 90_000;
+	/** A powder jump bigger than this is a profile switch or a fresh read, not mining. */
+	static final long POWDER_JUMP = 200_000;
+	static final long SCOREBOARD_FRESH_MS = 10_000;
+
+	private static final Pattern SACK_LINE = Pattern.compile("^\\s*([+-][\\d,]+) (.+?) \\((.+)\\)\\s*$");
+	private static final Pattern WITHDRAW = Pattern.compile("Moved ([\\d,]+) (.+?) from your Sacks to your inventory\\.?");
+
+	public enum PowderSource { SCOREBOARD, TAB }
+
+	private final EnumMap<Resource, Long> totals = new EnumMap<>(Resource.class);
+	private EnumMap<Resource, Long> inventoryBase;
+	private final EnumMap<Resource, Long> withdrawn = new EnumMap<>(Resource.class);
+	private final EnumMap<Resource, Long> deposited = new EnumMap<>(Resource.class);
+	private long withdrawnUntil, depositedUntil;
+	private final EnumMap<Resource, Long> powderLast = new EnumMap<>(Resource.class);
+	private long scoreboardPowderAt = Long.MIN_VALUE / 2;
+
+	private long activeMs, lastGainAt, lastTickAt;
+
+	// ---- input --------------------------------------------------------------------------------
+
+	/**
+	 * The hover text of a "[Sacks]" message's added part, as plain text: "Added items:" and then
+	 * lines like "  +12 Mithril (Mining Sack)".
+	 */
+	public void onSackAdded(String hover, long now) {
+		if (hover == null) return;
+		for (String line : hover.split("\n")) {
+			Matcher m = SACK_LINE.matcher(line);
+			if (!m.matches()) continue;
+			long delta = parse(m.group(1));
+			if (delta <= 0) continue;
+			Unit unit = BY_NAME.get(m.group(2).trim().toLowerCase(Locale.ROOT));
+			if (unit == null) continue;
+			long amount = delta * unit.weight();
+			// Items you put in by hand from your inventory already counted when you picked them up
+			if (now <= depositedUntil) amount -= consume(deposited, unit.resource(), amount);
+			gain(unit.resource(), amount, now);
+		}
+	}
+
+	/** Any chat line: catches "Moved 64 Mithril from your Sacks to your inventory." */
+	public void onChat(String plain, long now) {
+		if (plain == null) return;
+		Matcher m = WITHDRAW.matcher(plain);
+		if (!m.find()) return;
+		Unit unit = BY_NAME.get(m.group(2).trim().toLowerCase(Locale.ROOT));
+		if (unit == null) return;
+		if (now > withdrawnUntil) withdrawn.clear();
+		withdrawn.merge(unit.resource(), parse(m.group(1)) * unit.weight(), Long::sum);
+		withdrawnUntil = now + WITHDRAW_MS;
+	}
+
+	/**
+	 * Inventory totals by SkyBlock id. {@code menuOpen}: a chest-like menu is open, so changes are
+	 * trading, storage, selling and so on, not mining. {@code sackMenu}: that menu is a sack, where
+	 * items leaving the inventory go into a sack and will show up in the next sack message.
+	 */
+	public void onInventory(Map<String, Integer> countsById, boolean menuOpen, boolean sackMenu, long now) {
+		EnumMap<Resource, Long> now_ = new EnumMap<>(Resource.class);
+		for (Map.Entry<String, Integer> e : countsById.entrySet()) {
+			Unit unit = BY_ID.get(e.getKey());
+			if (unit != null) now_.merge(unit.resource(), unit.weight() * e.getValue(), Long::sum);
+		}
+		EnumMap<Resource, Long> base = inventoryBase;
+		inventoryBase = now_;
+		if (base == null) return;
+		for (Resource r : Resource.values()) {
+			if (r.powder) continue;
+			long diff = now_.getOrDefault(r, 0L) - base.getOrDefault(r, 0L);
+			if (diff == 0) continue;
+			if (menuOpen) {
+				if (diff < 0 && sackMenu) {
+					if (now > depositedUntil) deposited.clear();
+					deposited.merge(r, -diff, Long::sum);
+					depositedUntil = now + DEPOSIT_MS;
+				}
+				continue;
+			}
+			if (diff < 0) continue;
+			if (now <= withdrawnUntil) diff -= consume(withdrawn, r, diff);
+			gain(r, diff, now);
+		}
+	}
+
+	/** A powder total as shown on the scoreboard or in the tab list. */
+	public void onPowder(String type, long amount, PowderSource source, long now) {
+		Resource r = switch (type.toLowerCase(Locale.ROOT)) {
+			case "mithril" -> Resource.MITHRIL_POWDER;
+			case "gemstone" -> Resource.GEMSTONE_POWDER;
+			case "glacite" -> Resource.GLACITE_POWDER;
+			default -> null;
+		};
+		if (r == null || amount < 0) return;
+		// One source at a time, or the scoreboard and the tab list updating a moment apart count twice
+		if (source == PowderSource.SCOREBOARD) scoreboardPowderAt = now;
+		else if (now - scoreboardPowderAt < SCOREBOARD_FRESH_MS) return;
+		Long last = powderLast.put(r, amount);
+		if (last == null) return;
+		long diff = amount - last;
+		if (diff > 0 && diff < POWDER_JUMP) gain(r, diff, now);
+	}
+
+	/** New world or server: forget what the inventory and powder looked like, keep the counts. */
+	public void resetBaselines() {
+		inventoryBase = null;
+		powderLast.clear();
+		withdrawn.clear();
+	}
+
+	public void reset() {
+		totals.clear();
+		activeMs = 0;
+		lastGainAt = 0;
+		deposited.clear();
+	}
+
+	public void tick(long now) {
+		if (lastTickAt != 0 && lastGainAt != 0 && now - lastGainAt < IDLE_MS) {
+			activeMs += Math.min(now - lastTickAt, 2_000);
+		}
+		lastTickAt = now;
+	}
+
+	// ---- output -------------------------------------------------------------------------------
+
+	public long total(Resource r) {
+		return totals.getOrDefault(r, 0L);
+	}
+
+	/** Per hour of time spent mining, or -1 until there's enough time to say. */
+	public double perHour(Resource r) {
+		if (activeMs < 20_000) return -1;
+		return total(r) * 3_600_000.0 / activeMs;
+	}
+
+	public long activeMs() {
+		return activeMs;
+	}
+
+	/** Mining right now: something came in within the last minute. */
+	public boolean active(long now) {
+		return lastGainAt != 0 && now - lastGainAt < IDLE_MS;
+	}
+
+	/** Something came in within the last ten minutes. */
+	public boolean recent(long now) {
+		return lastGainAt != 0 && now - lastGainAt < 600_000;
+	}
+
+	/** What has a count, in display order. */
+	public List<Resource> mined() {
+		List<Resource> out = new ArrayList<>();
+		for (Resource r : Resource.values()) if (total(r) > 0) out.add(r);
+		return out;
+	}
+
+	// ---- helpers ------------------------------------------------------------------------------
+
+	private void gain(Resource r, long amount, long now) {
+		if (amount <= 0) return;
+		totals.merge(r, amount, Long::sum);
+		if (lastGainAt == 0 || now - lastGainAt >= IDLE_MS) lastTickAt = now;
+		lastGainAt = now;
+	}
+
+	private static long consume(EnumMap<Resource, Long> pool, Resource r, long wanted) {
+		long have = pool.getOrDefault(r, 0L);
+		long used = Math.min(have, wanted);
+		if (used > 0) pool.put(r, have - used);
+		return used;
+	}
+
+	private static long parse(String number) {
+		try {
+			return Long.parseLong(number.replace(",", "").replace("+", ""));
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	public static String format(long n) {
+		if (n >= 10_000_000) return String.format(Locale.ROOT, "%.1fM", n / 1_000_000.0);
+		if (n >= 100_000) return String.format(Locale.ROOT, "%.0fk", n / 1_000.0);
+		return String.format(Locale.ROOT, "%,d", n);
+	}
+
+	public static String duration(long ms) {
+		long m = ms / 60_000;
+		return m >= 60 ? (m / 60) + "h " + (m % 60) + "m" : m + "m";
+	}
+}

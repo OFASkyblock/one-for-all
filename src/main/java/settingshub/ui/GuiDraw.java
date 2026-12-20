@@ -15,17 +15,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /** {@link Draw} over Minecraft's GUI graphics. One per screen; point it at each frame's graphics. */
-final class GuiDraw implements Draw {
+public final class GuiDraw implements Draw {
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
 	private final Font font;
 	private GuiGraphicsExtractor g;
 
-	GuiDraw(Font font) {
+	public GuiDraw(Font font) {
 		this.font = font;
 	}
 
-	GuiDraw frame(GuiGraphicsExtractor g) {
+	public GuiDraw frame(GuiGraphicsExtractor g) {
 		this.g = g;
 		return this;
 	}

@@ -28,6 +28,7 @@ Other mods that use YACL or ResourcefulConfig usually show up too.
 - **Move features** you think are in the wrong category. Moves are saved.
 - **Undo** for every change you make in a session, plus Ctrl+Z.
 - **Config backups**: one is made automatically each game, and you can make more by hand. Restores are applied the next time the game starts.
+- **Mining Tracker**: an on-screen count of the Mithril, Titanium, ores and powder you mine, with rates per hour. Enchanted items count as 160 of the base item.
 - **Opens the mod's own menu** for anything the hub can't edit (colours, keybinds, HUD positions), then brings you back.
 
 ## Install

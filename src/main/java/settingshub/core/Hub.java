@@ -65,6 +65,8 @@ public final class Hub {
 			ModEntry entry = load(mod, host);
 			if (!entry.settings.isEmpty() || entry.hasOpener() || entry.problem != null) found.add(entry);
 		}
+		// One For All's own features (the mining tracker)
+		found.add(settingshub.tracker.OwnSettings.entry(MOD_ID));
 		found.sort(Comparator.comparing((ModEntry e) -> e.name.toLowerCase(Locale.ROOT)));
 		mods = List.copyOf(found);
 		lastRefresh = System.currentTimeMillis();

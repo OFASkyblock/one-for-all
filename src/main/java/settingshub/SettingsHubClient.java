@@ -14,6 +14,9 @@ import org.lwjgl.glfw.GLFW;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
 import settingshub.core.Prefs;
+import settingshub.tracker.MiningTracker;
+import settingshub.tracker.TrackerConfig;
+import settingshub.tracker.TrackerHooks;
 import settingshub.ui.HubScreen;
 
 public final class SettingsHubClient implements ClientModInitializer {
@@ -25,6 +28,8 @@ public final class SettingsHubClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		Prefs.init(FabricLoader.getInstance().getConfigDir());
 		Backups.init(FabricLoader.getInstance().getConfigDir());
+		TrackerConfig.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
+		TrackerHooks.register();
 
 		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key." + Hub.MOD_ID + ".open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
@@ -50,6 +55,16 @@ public final class SettingsHubClient implements ClientModInitializer {
 							pendingQuery = "";
 							return 1;
 						})
+						.then(ClientCommands.literal("tracker")
+								.executes(context -> {
+									pendingQuery = "mining tracker";
+									return 1;
+								})
+								.then(ClientCommands.literal("reset").executes(context -> {
+									MiningTracker.INSTANCE.reset();
+									context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal("§6[One For All]§r Mining tracker reset."));
+									return 1;
+								})))
 						.then(ClientCommands.argument("search", StringArgumentType.greedyString())
 								.executes(context -> {
 									pendingQuery = StringArgumentType.getString(context, "search");

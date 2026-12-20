@@ -33,10 +33,11 @@ jobs:
           javac -nowarn -d "$RUNNER_TEMP/tests" \
             $(find dev-tests/stubs dev-tests/harness -name '*.java') \
             $(find src/main/java -name '*.java' -not -name HubScreen.java -not -name GuiDraw.java \
-              -not -name SettingsHubClient.java -not -name OneForAllPreLaunch.java)
+              -not -name SettingsHubClient.java -not -name OneForAllPreLaunch.java -not -name TrackerHooks.java)
           cd "$RUNNER_TEMP/tests"
           java -cp . harness.Main
           java -cp . harness.YaclTest
+          java -cp . harness.TrackerTest
 
       - name: Build
         run: ./gradlew build --no-daemon

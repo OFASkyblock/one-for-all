@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (beta)
+
+**New: Mining Tracker.** A box on screen that counts what you mine this session, with a rate per hour and a mining timer that pauses when you stop.
+
+- Tracks Mithril, Titanium, Diamond, Gold, Iron, Coal, Lapis, Redstone and Emerald, plus Mithril, Gemstone and Glacite Powder. Only things you've actually mined get a row.
+- Enchanted items count as 160 of the base item (Enchanted Diamond Block as 25,600), so a compactor doesn't throw the numbers off.
+- Counts what goes into your sacks (from Hypixel's "[Sacks]" message) and what lands in your inventory. Taking items out of your sacks, or putting them in by hand, isn't counted as mining. Neither is anything that changes while a chest, trade or other menu is open.
+- Powder is read from the scoreboard, or from the tab list's Powders widget when the scoreboard doesn't show it.
+- Shows in the Dwarven Mines, Crystal Hollows, Mineshafts, Gold Mine and Deep Caverns, or anywhere you've mined in the last 10 minutes.
+- Its settings are in the hub under Mining > Mining Tracker: on/off, position, size, per-hour rates, the timer, which items to show, and Reset. `/ofa tracker reset` resets it too.
+- Counts are for this game session and start from zero after a restart.
+
 ## 0.4.0 (beta)
 
 First release, and a beta: it hasn't been tested in-game yet. Back up your `config` folder before trying it. The built-in Backups button does this too.
