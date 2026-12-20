@@ -4,6 +4,8 @@
 
 One menu for the settings of all your Hypixel SkyBlock mods.
 
+[![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20One%20For%20All-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ofaskyblock)
+
 One For All is a client-side Fabric mod for **Minecraft 26.2**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
 
 Open it with **Right Shift**, `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
@@ -121,6 +123,10 @@ Open an [issue](../../issues) and include:
 - the `[One For All]` lines from `logs/latest.log`, if there are any.
 
 Please don't report One For All problems to the developers of the mods it reads. This is an unofficial mod, not made by or affiliated with any of them. The menu's look was inspired by Butcher's.
+
+## Support
+
+One For All is free and always will be. If it saves you time and you'd like to say thanks, you can buy me a coffee on [Ko-fi](https://ko-fi.com/ofaskyblock). It's completely optional and doesn't unlock anything.
 
 ## Building
 

@@ -10,6 +10,13 @@
     "sources": "https://github.com/danzak-main/one-for-all",
     "issues": "https://github.com/danzak-main/one-for-all/issues"
   },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.kofi": "https://ko-fi.com/ofaskyblock"
+      }
+    }
+  },
   "license": "MIT",
   "icon": "assets/oneforall/icon.png",
   "environment": "client",
