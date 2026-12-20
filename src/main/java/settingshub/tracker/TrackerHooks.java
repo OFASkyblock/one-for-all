@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -46,10 +47,16 @@ public final class TrackerHooks {
 	/** The tab list's "Area:" line, null when there isn't one. */
 	private static String area;
 	private static GuiDraw draw;
+	private static long lastGoalSave;
 
 	private TrackerHooks() {}
 
 	public static void register() {
+		TrackerConfig config = TrackerConfig.INSTANCE;
+		MiningTracker.INSTANCE.onGain(config.goals::add);
+		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+			if (config.goals.dirty()) config.save();
+		});
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
 			if (overlay) return;
 			try {
@@ -118,6 +125,21 @@ public final class TrackerHooks {
 			readTab(mc.getConnection(), now);
 		}
 		t.tick(now);
+		goals(mc, now);
+	}
+
+	private static void goals(Minecraft mc, long now) {
+		TrackerConfig c = TrackerConfig.INSTANCE;
+		for (MiningTracker.Resource r : c.goals.pollReached()) {
+			mc.player.sendSystemMessage(Component.literal("§6[One For All]§r Goal reached: §a"
+					+ Goals.plain(c.goals.target(r)) + " " + r.label + "§r!"));
+			c.save();
+		}
+		// Progress is saved once a minute, so a crash loses at most a minute of it
+		if (c.goals.dirty() && now - lastGoalSave > 60_000) {
+			lastGoalSave = now;
+			c.save();
+		}
 	}
 
 	private static Map<String, Integer> inventory(Inventory inv) {

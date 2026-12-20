@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 (beta)
+
+**New: mining goals.** Set a goal like "100k Mithril" and the Mining Tracker shows a progress bar, how much is left, and how long it'll take at your current rate. You get a chat message when you reach it.
+
+- Set goals in the menu under Mining > Mining Tracker > Goals, or with `/ofa goal <item> <amount>` (for example `/ofa goal mithril 100k`). Amounts like `25000`, `25,000`, `100k` and `1.5m` work. `/ofa goal` lists them, and `clear` or `restart` instead of an amount removes one or starts it from zero.
+- A goal counts what you mine from when you set it. One For All can't see what's already in your sacks.
+- Goal progress is saved, so it survives restarts and `/ofa tracker reset`. Changing a goal's amount keeps its progress; mining past a goal still counts, so raising it later carries on from everything you mined.
+- An item with a goal always shows in the box, even if you've hidden it or haven't mined any yet.
+- The time left uses this session's rate, so it shows once you've been mining that item for 20 seconds or so.
+
+**Other changes**
+- The README now has a section for One For All's own features, a commands table and a guide to reporting problems.
+- The mod's info (in Mod Menu and the Modrinth app) links to the GitHub page.
+
 ## 0.5.0 (beta)
 
 **New: Mining Tracker.** A box on screen that counts what you mine this session, with a rate per hour and a mining timer that pauses when you stop.

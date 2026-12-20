@@ -25,6 +25,8 @@ public final class TrackerConfig {
 	public double x = 1, y = 35;
 	public double scale = 1;
 	public final Set<MiningTracker.Resource> hidden = EnumSet.noneOf(MiningTracker.Resource.class);
+	/** Saved in the same file, so progress survives restarts. */
+	public final Goals goals = new Goals();
 
 	private Path file;
 
@@ -49,6 +51,12 @@ public final class TrackerConfig {
 		for (String name : p.getProperty("hidden", "").split(",")) {
 			for (MiningTracker.Resource r : MiningTracker.Resource.values()) if (r.name().equals(name.trim())) hidden.add(r);
 		}
+		goals.clearAll();
+		for (MiningTracker.Resource r : MiningTracker.Resource.values()) {
+			long target = whole(p, "goal." + r.name());
+			if (target > 0) goals.restore(r, target, whole(p, "progress." + r.name()));
+		}
+		goals.saved();
 	}
 
 	public void save() {
@@ -64,6 +72,11 @@ public final class TrackerConfig {
 		StringBuilder h = new StringBuilder();
 		for (MiningTracker.Resource r : hidden) h.append(h.length() == 0 ? "" : ",").append(r.name());
 		p.setProperty("hidden", h.toString());
+		for (MiningTracker.Resource r : goals.set()) {
+			p.setProperty("goal." + r.name(), Long.toString(goals.target(r)));
+			p.setProperty("progress." + r.name(), Long.toString(goals.progress(r)));
+		}
+		goals.saved();
 		try {
 			Files.createDirectories(file.getParent());
 			try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
@@ -77,6 +90,15 @@ public final class TrackerConfig {
 	private static boolean bool(Properties p, String key, boolean fallback) {
 		String v = p.getProperty(key);
 		return v == null ? fallback : Boolean.parseBoolean(v.trim());
+	}
+
+	private static long whole(Properties p, String key) {
+		try {
+			String v = p.getProperty(key);
+			return v == null ? 0 : Long.parseLong(v.trim());
+		} catch (NumberFormatException e) {
+			return 0;
+		}
 	}
 
 	private static double number(Properties p, String key, double fallback, double min, double max) {

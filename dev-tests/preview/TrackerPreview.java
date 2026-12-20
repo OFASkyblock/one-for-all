@@ -9,6 +9,10 @@ public class TrackerPreview {
 	public static void main(String[] a) throws Exception {
 		ZipFile jar = new ZipFile(a[0]);
 		MiningTracker t = MiningTracker.INSTANCE;
+		TrackerConfig c = TrackerConfig.INSTANCE;
+		t.onGain(c.goals::add);
+		c.goals.set(MiningTracker.Resource.MITHRIL, 100_000);
+		c.goals.set(MiningTracker.Resource.TITANIUM, 500);
 		long now = 1_000_000;
 		t.tick(now);
 		for (int i = 0; i < 1500; i++) {
@@ -18,12 +22,11 @@ public class TrackerPreview {
 			t.onPowder("Mithril", 40_000 + i * 31L, MiningTracker.PowderSource.SCOREBOARD, now);
 			t.tick(now);
 		}
-		TrackerConfig c = TrackerConfig.INSTANCE;
-		int w = 427, h = 240;
+		int w = 427, h = 260;
 		PreviewDraw d = new PreviewDraw(jar, w, h, 3);
 		PreviewMain.backdrop(d, w, h);
 		int[] size = TrackerHud.size(d, t, c, now);
-		d.g.translate(4, 70);
+		d.g.translate(4, 40);
 		TrackerHud.draw(d, t, c, now);
 		d.finish();
 		ImageIO.write(d.image, "png", new File(a[1]));

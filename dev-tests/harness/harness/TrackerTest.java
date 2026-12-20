@@ -6,11 +6,16 @@ import settingshub.core.Feature;
 import settingshub.core.Library;
 import settingshub.core.ModEntry;
 import settingshub.core.Topics;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import settingshub.tracker.GoalCommand;
+import settingshub.tracker.Goals;
 import settingshub.tracker.MiningTracker;
 import settingshub.tracker.MiningTracker.PowderSource;
 import settingshub.tracker.MiningTracker.Resource;
 import settingshub.tracker.OwnSettings;
 import settingshub.tracker.TrackerConfig;
+import settingshub.tracker.TrackerHud;
 
 /** The mining tracker's counting, without Minecraft. */
 public final class TrackerTest {
@@ -106,6 +111,96 @@ public final class TrackerTest {
 		check(t.activeMs() < 125_000 && !t.active(now), "the timer stops a minute after the last gain: " + t.activeMs());
 		t.reset();
 		check(t.mined().isEmpty() && t.activeMs() == 0, "reset");
+
+		System.out.println("Goals:");
+		check(Goals.parse("100k") == 100_000 && Goals.parse("1.5m") == 1_500_000 && Goals.parse("25,000") == 25_000
+				&& Goals.parse("2B") == 2_000_000_000L && Goals.parse(" 750 ") == 750, "amounts: 100k, 1.5m, 25,000, 2B, 750");
+		check(Goals.parse("") == 0 && Goals.parse(null) == 0, "empty means no goal");
+		check(Goals.parse("abc") == -1 && Goals.parse("-5") == -1 && Goals.parse("1.2.3k") == -1 && Goals.parse("k") == -1, "nonsense is refused");
+		check(Goals.resource("mithril_powder") == Resource.MITHRIL_POWDER && Goals.resource("Gemstone Powder") == Resource.GEMSTONE_POWDER
+				&& Goals.resource("gold") == Resource.GOLD && Goals.resource("ruby") == null, "item names");
+		TrackerConfig cfg = new TrackerConfig();
+		t = new MiningTrackerAccess().make();
+		t.onGain(cfg.goals::add);
+		t.onSackAdded("Added items:\n  +500 Mithril (Mining Sack)", t0);
+		cfg.goals.set(Resource.MITHRIL, 1_000);
+		check(cfg.goals.progress(Resource.MITHRIL) == 0 && cfg.goals.left(Resource.MITHRIL) == 1_000, "a new goal counts from when it's set, not what was mined before");
+		t.onSackAdded("Added items:\n  +300 Mithril (Mining Sack)\n  +50 Titanium (Mining Sack)", t0 + 1_000);
+		check(cfg.goals.progress(Resource.MITHRIL) == 300 && cfg.goals.left(Resource.MITHRIL) == 700, "mining counts towards it");
+		check(!cfg.goals.has(Resource.TITANIUM) && cfg.goals.progress(Resource.TITANIUM) == 0, "items without a goal are left alone");
+		t.reset();
+		check(cfg.goals.progress(Resource.MITHRIL) == 300, "resetting the tracker keeps goal progress");
+		cfg.goals.set(Resource.MITHRIL, 2_000);
+		check(cfg.goals.progress(Resource.MITHRIL) == 300 && cfg.goals.left(Resource.MITHRIL) == 1_700, "changing the amount keeps the progress");
+		check(cfg.goals.pollReached().isEmpty(), "not reached yet");
+		t.onSackAdded("Added items:\n  +5,000 Mithril (Mining Sack)", t0 + 2_000);
+		check(cfg.goals.done(Resource.MITHRIL) && cfg.goals.left(Resource.MITHRIL) == 0, "reached");
+		check(cfg.goals.pollReached().equals(List.of(Resource.MITHRIL)) && cfg.goals.pollReached().isEmpty(), "announced once");
+		t.onSackAdded("Added items:\n  +5 Mithril (Mining Sack)", t0 + 3_000);
+		check(cfg.goals.pollReached().isEmpty(), "and not again for more mining");
+		cfg.goals.set(Resource.MITHRIL, 10_000);
+		check(!cfg.goals.done(Resource.MITHRIL) && cfg.goals.progress(Resource.MITHRIL) == 5_305, "raising a finished goal carries on from everything mined since it was set: " + cfg.goals.progress(Resource.MITHRIL));
+		cfg.goals.set(Resource.MITHRIL, 0);
+		check(!cfg.goals.has(Resource.MITHRIL), "0 or empty clears it");
+
+		check(Goals.eta(1_000, 2_000) == 1_800_000, "1,000 left at 2,000/h is 30 minutes");
+		check(Goals.eta(1_000, -1) == -1 && Goals.eta(1_000, 0) == -1, "no rate, no time");
+		check(Goals.eta(0, -1) == 0, "nothing left takes no time");
+		check(Goals.eta(30_000).equals("<1m") && Goals.eta(4_320_000).equals("1h 12m") && Goals.eta(2L * 86_400_000 + 5 * 3_600_000).equals("2d 5h"), "time text");
+
+		t = new MiningTrackerAccess().make();
+		cfg = new TrackerConfig();
+		t.onGain(cfg.goals::add);
+		cfg.goals.set(Resource.GOLD, 10_000);
+		check(TrackerHud.goalLine(t, cfg.goals, Resource.GOLD).equals("0% \u00b7 10,000 left"), "box line before there's a rate: " + TrackerHud.goalLine(t, cfg.goals, Resource.GOLD));
+		t.onSackAdded("Added items:\n  +1,000 Gold Ingot (Mining Sack)", t0);
+		for (long tm = t0; tm <= t0 + 36_000; tm += 50) t.tick(tm);
+		// 1,000 in 36 s is 100k/h, so the 9,000 left take 5.4 minutes
+		check(TrackerHud.goalLine(t, cfg.goals, Resource.GOLD).equals("10% \u00b7 9,000 left \u00b7 5m"), "with a rate: " + TrackerHud.goalLine(t, cfg.goals, Resource.GOLD));
+		t.onSackAdded("Added items:\n  +9,000 Gold Ingot (Mining Sack)", t0 + 37_000);
+		check(TrackerHud.goalLine(t, cfg.goals, Resource.GOLD).equals("Goal done: 10,000"), "done: " + TrackerHud.goalLine(t, cfg.goals, Resource.GOLD));
+
+		System.out.println("Goals are saved:");
+		try {
+			Path dir = Files.createTempDirectory("ofa-goals");
+			cfg = new TrackerConfig();
+			cfg.load(dir);
+			cfg.goals.set(Resource.MITHRIL_POWDER, 250_000);
+			cfg.goals.add(Resource.MITHRIL_POWDER, 12_345);
+			check(cfg.goals.dirty(), "changes are marked for saving");
+			cfg.save();
+			check(!cfg.goals.dirty(), "and unmarked once saved");
+			TrackerConfig again = new TrackerConfig();
+			again.load(dir);
+			check(again.goals.target(Resource.MITHRIL_POWDER) == 250_000 && again.goals.progress(Resource.MITHRIL_POWDER) == 12_345,
+					"goal and progress come back after a restart");
+			check(again.goals.pollReached().isEmpty() && !again.goals.dirty(), "loading doesn't announce or re-save anything");
+			again.goals.clear(Resource.MITHRIL_POWDER);
+			again.save();
+			TrackerConfig third = new TrackerConfig();
+			third.load(dir);
+			check(third.goals.set().isEmpty(), "a cleared goal stays cleared");
+		} catch (java.io.IOException e) {
+			check(false, "temp dir: " + e);
+		}
+
+		System.out.println("Goal command:");
+		try {
+			cfg = new TrackerConfig();
+			cfg.load(Files.createTempDirectory("ofa-cmd"));
+		} catch (java.io.IOException e) {
+			throw new IllegalStateException(e);
+		}
+		t = new MiningTrackerAccess().make();
+		check(GoalCommand.list(cfg, t).contains("No goals set"), "/ofa goal with none set");
+		check(GoalCommand.run(cfg, t, "titanium", "5k").contains("Counting from now") && cfg.goals.target(Resource.TITANIUM) == 5_000, "/ofa goal titanium 5k");
+		cfg.goals.add(Resource.TITANIUM, 100);
+		check(GoalCommand.run(cfg, t, "titanium", "6k").contains("kept your progress: 100"), "changing it says the progress was kept");
+		check(GoalCommand.list(cfg, t).contains("Titanium: 100 / 6,000"), "/ofa goal lists it: " + GoalCommand.list(cfg, t));
+		check(GoalCommand.run(cfg, t, "titanium", "restart").contains("from zero") && cfg.goals.progress(Resource.TITANIUM) == 0, "restart");
+		check(GoalCommand.run(cfg, t, "titanium", "lots").contains("isn't an amount") && cfg.goals.target(Resource.TITANIUM) == 6_000, "a bad amount changes nothing");
+		check(GoalCommand.run(cfg, t, "ruby", "5k").contains("No item called"), "an unknown item");
+		check(GoalCommand.run(cfg, t, "titanium", "clear").contains("Cleared") && !cfg.goals.has(Resource.TITANIUM), "clear");
 
 		System.out.println("In the hub:");
 		TrackerConfig.INSTANCE.enabled = true;

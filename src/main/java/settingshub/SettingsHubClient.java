@@ -14,6 +14,10 @@ import org.lwjgl.glfw.GLFW;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
 import settingshub.core.Prefs;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.Component;
+import settingshub.tracker.GoalCommand;
+import settingshub.tracker.Goals;
 import settingshub.tracker.MiningTracker;
 import settingshub.tracker.TrackerConfig;
 import settingshub.tracker.TrackerHooks;
@@ -62,9 +66,27 @@ public final class SettingsHubClient implements ClientModInitializer {
 								})
 								.then(ClientCommands.literal("reset").executes(context -> {
 									MiningTracker.INSTANCE.reset();
-									context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal("§6[One For All]§r Mining tracker reset."));
+									context.getSource().sendFeedback(Component.literal("§6[One For All]§r Mining tracker reset."));
 									return 1;
 								})))
+						.then(ClientCommands.literal("goal")
+								.executes(context -> {
+									context.getSource().sendFeedback(Component.literal(
+											GoalCommand.list(TrackerConfig.INSTANCE, MiningTracker.INSTANCE)));
+									return 1;
+								})
+								.then(ClientCommands.argument("item", StringArgumentType.word())
+										.suggests((context, builder) -> SharedSuggestionProvider.suggest(Goals.names(), builder))
+										.then(ClientCommands.argument("amount", StringArgumentType.greedyString())
+												.suggests((context, builder) -> SharedSuggestionProvider.suggest(
+														java.util.List.of("100k", "1m", "clear", "restart"), builder))
+												.executes(context -> {
+													context.getSource().sendFeedback(Component.literal(GoalCommand.run(
+															TrackerConfig.INSTANCE, MiningTracker.INSTANCE,
+															StringArgumentType.getString(context, "item"),
+															StringArgumentType.getString(context, "amount"))));
+													return 1;
+												}))))
 						.then(ClientCommands.argument("search", StringArgumentType.greedyString())
 								.executes(context -> {
 									pendingQuery = StringArgumentType.getString(context, "search");

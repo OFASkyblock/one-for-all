@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -113,6 +114,12 @@ public final class MiningTracker {
 	private long scoreboardPowderAt = Long.MIN_VALUE / 2;
 
 	private long activeMs, lastGainAt, lastTickAt;
+	private BiConsumer<Resource, Long> onGain;
+
+	/** Told about everything counted, for goals. */
+	public void onGain(BiConsumer<Resource, Long> listener) {
+		onGain = listener;
+	}
 
 	// ---- input --------------------------------------------------------------------------------
 
@@ -259,6 +266,7 @@ public final class MiningTracker {
 		totals.merge(r, amount, Long::sum);
 		if (lastGainAt == 0 || now - lastGainAt >= IDLE_MS) lastTickAt = now;
 		lastGainAt = now;
+		if (onGain != null) onGain.accept(r, amount);
 	}
 
 	private static long consume(EnumMap<Resource, Long> pool, Resource r, long wanted) {

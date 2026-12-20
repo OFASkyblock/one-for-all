@@ -39,11 +39,24 @@ public final class OwnSettings {
 		entry.settings.add(Setting.action(entry, "Reset counts", "Starts the counts and the timer from zero.",
 				path, "Reset", MiningTracker.INSTANCE::reset).place(where, group));
 		for (MiningTracker.Resource r : MiningTracker.Resource.values()) {
-			entry.settings.add(Setting.toggle(entry, r.label, "Show " + r.label + " in the box once you've mined some.",
+			entry.settings.add(Setting.toggle(entry, r.label, "Show " + r.label + " in the box once you've mined some. It always shows while it has a goal.",
 					path, () -> !c.hidden.contains(r), v -> {
 						if (v) c.hidden.remove(r);
 						else c.hidden.add(r);
 					}).place(where, shown));
+		}
+		List<String> goals = List.of("Mining Tracker", "Goals");
+		for (MiningTracker.Resource r : MiningTracker.Resource.values()) {
+			entry.settings.add(Setting.text(entry, r.label + " goal",
+					"How much " + r.label + " to mine, like 100k, 1.5m or 25,000. The box shows how much is left and, "
+							+ "at your current rate, how long it'll take. Counts from when you set it; changing the amount keeps "
+							+ "the progress, clearing the box removes the goal. Also: /ofa goal " + r.name().toLowerCase(java.util.Locale.ROOT) + " <amount>",
+					path, () -> c.goals.has(r) ? Goals.plain(c.goals.target(r)) : "", text -> {
+						long amount = Goals.parse(text);
+						if (amount < 0) return false;
+						c.goals.set(r, amount);
+						return true;
+					}).place(where, goals));
 		}
 		entry.setSaver(c::save);
 		return entry;

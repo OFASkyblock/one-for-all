@@ -1,3 +1,5 @@
+<p align="center"><img src="preview/logo.png" width="128" alt="One For All logo"></p>
+
 # One For All
 
 One menu for the settings of all your Hypixel SkyBlock mods.
@@ -5,6 +7,8 @@ One menu for the settings of all your Hypixel SkyBlock mods.
 One For All is a client-side Fabric mod for **Minecraft 26.2**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
 
 Open it with **Right Shift**, `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
+
+![The Mining category](preview/1-mining.png)
 
 ## Supported mods
 
@@ -17,30 +21,106 @@ Open it with **Right Shift**, `/oneforall` or `/ofa`. Add a search after the com
 | Butcher | its own config fields |
 | Odin | its module list |
 
-Other mods that use YACL or ResourcefulConfig usually show up too.
+Other mods that use YACL or ResourcefulConfig usually show up too. You don't need all of them. One For All shows whatever you have installed and skips the rest.
 
-## Features
+## The menu
 
 - **Search** across every mod at once.
-- **One switch per feature.** If two mods do the same thing, you pick which one runs it, and the other gets switched off.
-- **Conflict warnings** when the same feature is on in two mods at once.
-- **Favourites**: star any feature and it shows at the top of the sidebar.
-- **Move features** you think are in the wrong category. Moves are saved.
-- **Undo** for every change you make in a session, plus Ctrl+Z.
-- **Config backups**: one is made automatically each game, and you can make more by hand. Restores are applied the next time the game starts.
-- **Mining Tracker**: an on-screen count of the Mithril, Titanium, ores and powder you mine, with rates per hour. Enchanted items count as 160 of the base item.
-- **Opens the mod's own menu** for anything the hub can't edit (colours, keybinds, HUD positions), then brings you back.
+- **One switch per feature.** If two mods do the same thing (Croesus helpers, waypoints, timers), they share one card and you pick which mod runs it. The other one gets switched off.
+- **Sorted by what it's for**, in 19 categories, not by mod.
+- **Opens the mod's own menu** for anything One For All can't edit itself (colours, keybinds, HUD positions), then brings you back to where you were.
+
+![A feature with all its options](preview/2-feature-page.png)
+
+## One For All's own features
+
+These are things One For All adds on top of reading other mods' settings. You'll find their settings in the menu under **Mining > Mining Tracker**, next to everything else.
+
+### Mining Tracker
+
+A box on screen that counts what you mine, with a rate per hour and a timer that pauses when you stop.
+
+- Tracks Mithril, Titanium, Diamond, Gold, Iron, Coal, Lapis, Redstone and Emerald, plus Mithril, Gemstone and Glacite Powder.
+- Enchanted items count as 160 of the base item (an Enchanted Diamond Block is 25,600 Diamonds), so a compactor doesn't throw the numbers off.
+- Counts what goes into your sacks and what lands in your inventory. Taking items out of your sacks isn't counted as mining, and neither is anything that changes while a chest, trade or other menu is open.
+- Powder comes from the scoreboard, or from the tab list's Powders widget if your scoreboard doesn't show it.
+- Shows up in the Dwarven Mines, Crystal Hollows, Mineshafts, Gold Mine and Deep Caverns, or anywhere you've mined in the last 10 minutes. You can move it, resize it and pick which items it shows.
+
+### Mining goals
+
+Set a goal like "100k Mithril" and the tracker shows a progress bar, how much is left, and how long that'll take at your current rate. You get a chat message when you hit it.
+
+![The Mining Tracker with two goals](preview/7-mining-goals.png)
+
+- Set them in the menu (Mining > Mining Tracker > Goals) or with a command: `/ofa goal mithril 100k`. Amounts like `25000`, `25,000`, `100k`, `1.5m` all work.
+- A goal counts what you mine **from when you set it**. One For All can't see what's already in your sacks, so it can't do "have 100k", only "mine 100k more".
+- Progress is saved, so it carries on after a restart or a tracker reset.
+- Changing a goal's amount keeps the progress. Clearing it throws the progress away.
+- The time left is based on your rate this session, so it's blank until you've mined that item for a bit.
+
+### Favourites and categories
+
+- **Favourites**: star any feature (hover a card, or right-click it) and it shows under Favourites at the top of the sidebar.
+- **Move features** to another category if you think they're in the wrong place. Moves are saved, and "Put back" undoes one.
+
+### Undo
+
+Every change you make in the menu this session goes in the Undo list, newest first, with what it was before and after. Undo one, the last one, or all of them. **Ctrl+Z** undoes the last change.
+
+### Conflict warnings
+
+If the same feature is switched on in two mods at once (say Croesus in both Skyblocker and Odin), its card gets a red outline and the header shows how many conflicts you have. Clicking the switch asks which mod should keep it.
+
+### Config backups
+
+One For All backs up your SkyBlock mods' settings files once each game and keeps the last 5. You can also click "Back up now" in the Backups popup. A restore happens the **next time the game starts**, before any mod loads its settings, because mods would just write their old settings back over a restore made while the game is running. Your current files are backed up first, in case you change your mind.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/ofa` or `/oneforall` | Opens the menu |
+| `/ofa <search>` | Opens the menu with a search, like `/ofa croesus` |
+| `/ofa tracker` | Opens the menu at the Mining Tracker's settings |
+| `/ofa tracker reset` | Resets the tracker's counts and timer (goals keep their progress) |
+| `/ofa goal` | Lists your goals |
+| `/ofa goal <item> <amount>` | Sets a goal, like `/ofa goal titanium 5k` |
+| `/ofa goal <item> clear` | Removes a goal |
+| `/ofa goal <item> restart` | Starts a goal's progress from zero |
+
+Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapis`, `redstone`, `emerald`, `mithril_powder`, `gemstone_powder`, `glacite_powder`. Tab completes them.
 
 ## Install
 
-1. Install Fabric Loader 0.19 or newer and Fabric API for Minecraft 26.2.
-2. Download the jar from [Releases](../../releases) and put it in your `mods` folder.
+1. Install [Fabric Loader](https://fabricmc.net/) 0.19 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft 26.2. If you use the Skyblocker modpack you already have both.
+2. Download `oneforall-<version>.jar` from [Releases](../../releases) and put it in your `mods` folder.
+3. Start the game and press Right Shift.
+
+[Mod Menu](https://modrinth.com/mod/modmenu) is optional. With it, One For All shows up in the mod list with its logo, and the menu can open other mods' own config screens the same way Mod Menu does.
 
 ## Status
 
-**Beta.** It has only been tested offline against stand-ins for each mod, not yet in-game across mod versions. It changes other mods' config files, so keep backups. The built-in Backups button is there for that. If a mod's tab turns red after that mod updates, the hover text and the `[One For All]` lines in `logs/latest.log` say why.
+Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. Mining goals are new in 0.6.0.
 
-This is an unofficial mod, not made by or affiliated with the developers of any mod above. Please don't report One For All problems to them. The menu style was inspired by Butcher's menu.
+Some things to know:
+
+- **Mod updates can break a tab.** SBO, Odin and Butcher don't have a config API, so One For All reads them through their internals. If one of them changes how it stores settings, its tab turns red until One For All is updated. The rest of the menu keeps working. Hover the red tab, or look for `[One For All]` lines in `logs/latest.log`, to see why.
+- **It writes to other mods' config files.** That's the point, but it's also why the backups exist.
+- **Minecraft 26.2 only** for now.
+
+## Is it allowed on Hypixel?
+
+One For All doesn't automate anything or give you information the game doesn't already show you. It changes other mods' settings and counts what's in your chat, inventory, scoreboard and tab list. That said, Hypixel's rules on mods are theirs to decide, and you use mods at your own risk.
+
+## Reporting a problem
+
+Open an [issue](../../issues) and include:
+
+- which mods you have and their versions,
+- what you did and what happened,
+- the `[One For All]` lines from `logs/latest.log`, if there are any.
+
+Please don't report One For All problems to the developers of the mods it reads. This is an unofficial mod, not made by or affiliated with any of them. The menu's look was inspired by Butcher's.
 
 ## Building
 
@@ -48,7 +128,7 @@ This is an unofficial mod, not made by or affiliated with the developers of any 
 ./gradlew build
 ```
 
-Needs Java 25. The jar ends up in `build/libs/`. GitHub Actions builds and tests every push to `main`. When `mod_version` in `gradle.properties` is new, it also publishes a release with the jar and that version's notes from `CHANGELOG.md`. `dev-tests/` has the offline test harness and the preview renderer (see its README).
+Needs Java 25. The jar ends up in `build/libs/`. GitHub Actions builds and tests every push to `main`. When `mod_version` in `gradle.properties` is new, it also publishes a release with the jar and that version's notes from `CHANGELOG.md`. `dev-tests/` has the offline test harness and the tool that renders the preview images above (see its README).
 
 ## License
 

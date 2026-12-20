@@ -56,7 +56,10 @@ final class PreviewDraw implements Draw {
 		}
 	}
 
+	private static final char MIDDOT = '\u00b7';
+
 	private int advance(char c) {
+		if (c == MIDDOT) return 2;
 		return (c < 256 ? widths[c] : 5) + 1;
 	}
 
@@ -100,6 +103,12 @@ final class PreviewDraw implements Draw {
 		java.awt.Color color = new java.awt.Color(argb, true);
 		g.setColor(color);
 		for (char c : s.toCharArray()) {
+			if (c == MIDDOT) {
+				// The game draws it from a sheet the preview doesn't load: a one-pixel dot at mid height
+				g.fillRect(cx * scale, (y + 3) * scale, scale, scale);
+				cx += advance(c);
+				continue;
+			}
 			char ch = c < 256 ? c : '?';
 			int gx = (ch % 16) * cell, gy = (ch / 16) * cell;
 			for (int py = 0; py < cell; py++) {
@@ -116,7 +125,7 @@ final class PreviewDraw implements Draw {
 	@Override
 	public int width(String s, boolean bold) {
 		int w = 0;
-		for (char c : s.toCharArray()) w += advance(c < 256 ? c : '?') + (bold ? 1 : 0);
+		for (char c : s.toCharArray()) w += advance(c == MIDDOT || c < 256 ? c : '?') + (bold ? 1 : 0);
 		return w;
 	}
 
