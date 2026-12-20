@@ -1,0 +1,1 @@
+package dev.isxander.yacl3.gui.controllers.cycling; public interface ICyclingController<T> { void setPendingValue(int o); int getPendingValue(); int getCycleLength(); net.minecraft.network.chat.Component formatValue(); }

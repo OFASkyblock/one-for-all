@@ -1,0 +1,2 @@
+package com.mojang.blaze3d.platform;
+public class InputConstants { public enum Type { KEYSYM; public Key getOrCreate(int c){return null;} } public static class Key { public net.minecraft.network.chat.Component getDisplayName(){return null;} } }

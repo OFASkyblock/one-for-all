@@ -1,0 +1,94 @@
+package settingshub.core;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * Finds the features that more than one mod has, so the hub shows them as one row with a choice of
+ * mod. Two ways: a hand-checked list of known overlaps between these mods (names differ between
+ * mods, so this is the reliable part), and an automatic match for switches with exactly the same
+ * name (ignoring words like "enable" and "show") in the same topic. Anything else stays separate:
+ * merging two different features would be worse than showing one twice.
+ */
+public final class Overlaps {
+	private Overlaps() {}
+
+	/** A feature several mods have, and how to spot each mod's version by its name. */
+	private record Known(String title, Map<String, Pattern> byMod) {}
+
+	private static final List<Known> KNOWN = new ArrayList<>();
+
+	private static void known(String title, String... modAndPattern) {
+		Map<String, Pattern> map = new LinkedHashMap<>();
+		for (int i = 0; i + 1 < modAndPattern.length; i += 2) {
+			map.put(modAndPattern[i], Pattern.compile(modAndPattern[i + 1]));
+		}
+		KNOWN.add(new Known(title, map));
+	}
+
+	static {
+		// Patterns match Words.key(title): lower case, no punctuation or plurals, no "enable"/"show"
+		known("Powder Tracker", "skyhanni", "^powder tracker$", "skyblocker", "^powder mining tracker$");
+		known("Metal Detector Solver", "skyhanni", "^metal detector( solver)?$", "skyblocker", "^metal detector helper$");
+		known("Croesus Helper", "skyblocker", "^croesus helper$", "odin", "^croesus$", "skyhanni", "^croesus chest tracker$");
+		known("Leap Menu", "odin", "^leap menu$", "skyblocker", "^spirit leap overlay$");
+		known("Terminal Solver", "odin", "^terminal solver$", "skyblocker", "^terminal solver( f7 m7)?$");
+		known("Blood Camp Helper", "odin", "^blood camp$", "skyblocker", "^blood camp helper$");
+	}
+
+	public static List<Feature> merge(List<Impl> impls) {
+		Map<Impl, Boolean> used = new IdentityHashMap<>();
+		List<Feature> out = new ArrayList<>();
+
+		for (Known known : KNOWN) {
+			List<Impl> found = new ArrayList<>();
+			for (Map.Entry<String, Pattern> entry : known.byMod.entrySet()) {
+				for (Impl impl : impls) {
+					if (used.containsKey(impl) || impl.toggle == null) continue;
+					if (!impl.mod.id.toLowerCase(Locale.ROOT).equals(entry.getKey())) continue;
+					if (entry.getValue().matcher(Words.key(impl.title)).find()) {
+						found.add(impl);
+						break;
+					}
+				}
+			}
+			if (found.size() >= 2) {
+				for (Impl impl : found) used.put(impl, true);
+				out.add(new Feature(known.title, found, found.get(0).place));
+			}
+		}
+
+		// Same name, same topic, different mods, all switches
+		Map<String, List<Impl>> byName = new LinkedHashMap<>();
+		for (Impl impl : impls) {
+			if (used.containsKey(impl) || impl.toggle == null) continue;
+			String key = Words.key(impl.title);
+			if (key.isEmpty() || key.split(" ").length < 2) continue; // one word says too little to merge on
+			byName.computeIfAbsent(impl.place.topic().name + "|" + key, k -> new ArrayList<>()).add(impl);
+		}
+		for (List<Impl> group : byName.values()) {
+			List<Impl> onePerMod = new ArrayList<>();
+			List<ModEntry> seen = new ArrayList<>();
+			for (Impl impl : group) {
+				if (seen.contains(impl.mod)) continue;
+				seen.add(impl.mod);
+				onePerMod.add(impl);
+			}
+			if (onePerMod.size() < 2) continue;
+			for (Impl impl : onePerMod) used.put(impl, true);
+			out.add(new Feature(onePerMod.get(0).title, onePerMod, onePerMod.get(0).place));
+		}
+
+		for (Impl impl : impls) {
+			if (!used.containsKey(impl)) out.add(new Feature(impl.title, List.of(impl), impl.place));
+		}
+		out.sort(Comparator.comparing((Feature f) -> f.title.toLowerCase(Locale.ROOT)));
+		return out;
+	}
+}

@@ -1,0 +1,1 @@
+package at.hannibal2.skyhanni.deps.moulconfig.observer; public class Property<T> { T v; int notified; public Property(T v){this.v=v;} public T get(){return v;} public void set(T x){v=x; notified++;} }

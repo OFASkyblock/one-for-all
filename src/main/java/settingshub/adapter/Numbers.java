@@ -1,0 +1,37 @@
+package settingshub.adapter;
+
+/** Converting the hub's doubles back into whatever number type a setting really holds. */
+final class Numbers {
+	private Numbers() {}
+
+	/** @param like a value of the target type (the setting's current value), or a Class */
+	static Object convert(double value, Object like) {
+		Class<?> type = like instanceof Class<?> c ? c : like == null ? Double.class : like.getClass();
+		if (type == Integer.class || type == int.class) return (int) Math.round(value);
+		if (type == Long.class || type == long.class) return Math.round(value);
+		if (type == Float.class || type == float.class) return (float) value;
+		if (type == Short.class || type == short.class) return (short) Math.round(value);
+		if (type == Byte.class || type == byte.class) return (byte) Math.round(value);
+		return value;
+	}
+
+	static boolean isInteger(Class<?> type) {
+		return type == int.class || type == Integer.class || type == long.class || type == Long.class
+				|| type == short.class || type == Short.class || type == byte.class || type == Byte.class;
+	}
+
+	static boolean isNumber(Class<?> type) {
+		return isInteger(type) || type == float.class || type == Float.class || type == double.class || type == Double.class;
+	}
+
+	/** Parses text as the given number type, null if it isn't one. */
+	static Object parse(String text, Class<?> type) {
+		try {
+			String trimmed = text.trim().replace(",", "");
+			if (isInteger(type)) return convert(Long.parseLong(trimmed), type);
+			return convert(Double.parseDouble(trimmed), type);
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+}

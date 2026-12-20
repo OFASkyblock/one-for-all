@@ -1,0 +1,63 @@
+package settingshub;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
+import settingshub.core.Backups;
+import settingshub.core.Hub;
+import settingshub.core.Prefs;
+import settingshub.ui.HubScreen;
+
+public final class SettingsHubClient implements ClientModInitializer {
+	private static KeyMapping openKey;
+	/** Set by the command, opened on the next tick: chat closes itself right after running a command. */
+	private static String pendingQuery;
+
+	@Override
+	public void onInitializeClient() {
+		Prefs.init(FabricLoader.getInstance().getConfigDir());
+		Backups.init(FabricLoader.getInstance().getConfigDir());
+
+		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key." + Hub.MOD_ID + ".open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
+				KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Hub.MOD_ID, "main"))));
+
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			HubScreen.tick(client);
+			if (pendingQuery != null) {
+				String query = pendingQuery;
+				pendingQuery = null;
+				client.gui.setScreen(new HubScreen(client.gui.screen(), query));
+			}
+			while (openKey.consumeClick()) {
+				if (client.gui.screen() == null) client.gui.setScreen(new HubScreen(null, ""));
+			}
+		});
+
+		// /oneforall [search], and /ofa for short
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+			for (String name : new String[] {"oneforall", "ofa"}) {
+				dispatcher.register(ClientCommands.literal(name)
+						.executes(context -> {
+							pendingQuery = "";
+							return 1;
+						})
+						.then(ClientCommands.argument("search", StringArgumentType.greedyString())
+								.executes(context -> {
+									pendingQuery = StringArgumentType.getString(context, "search");
+									return 1;
+								})));
+			}
+		});
+
+		Hub.LOG.info("[One For All] ready: /oneforall, /ofa or Right Shift");
+	}
+}
