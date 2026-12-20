@@ -47,7 +47,7 @@ This is an unofficial mod, not made by or affiliated with the developers of any 
 ./gradlew build
 ```
 
-Needs Java 25. The jar ends up in `build/libs/`. `dev-tests/` has the offline test harness and the preview renderer (see its README).
+Needs Java 25. The jar ends up in `build/libs/`. GitHub Actions builds and tests every push to `main`. When `mod_version` in `gradle.properties` is new, it also publishes a release with the jar and that version's notes from `CHANGELOG.md`. `dev-tests/` has the offline test harness and the preview renderer (see its README).
 
 ## License
 

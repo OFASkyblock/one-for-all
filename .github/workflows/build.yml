@@ -1,0 +1,79 @@
+# Builds and tests every push. When the version in gradle.properties has no
+# release yet, publishes one with the jar and that version's CHANGELOG.md notes.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Offline tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests"
+          javac -nowarn -d "$RUNNER_TEMP/tests" \
+            $(find dev-tests/stubs dev-tests/harness -name '*.java') \
+            $(find src/main/java -name '*.java' -not -name HubScreen.java -not -name GuiDraw.java \
+              -not -name SettingsHubClient.java -not -name OneForAllPreLaunch.java)
+          cd "$RUNNER_TEMP/tests"
+          java -cp . harness.Main
+          java -cp . harness.YaclTest
+
+      - name: Build
+        run: ./gradlew build --no-daemon
+
+      - name: Find version
+        id: version
+        run: |
+          version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "jar=build/libs/oneforall-$version.jar" >> "$GITHUB_OUTPUT"
+          test -f "build/libs/oneforall-$version.jar"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneforall-${{ steps.version.outputs.version }}
+          path: ${{ steps.version.outputs.jar }}
+
+      - name: Release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          JAR: ${{ steps.version.outputs.jar }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released; nothing to do."
+            exit 0
+          fi
+          # Notes: the CHANGELOG.md section whose heading starts with "## <version>"
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Version $VERSION." > notes.md; fi
+          flags=()
+          case "$VERSION" in 0.*) flags+=(--prerelease) ;; esac
+          gh release create "v$VERSION" "$JAR" \
+            --target "$GITHUB_SHA" \
+            --title "One For All $VERSION" \
+            --notes-file notes.md \
+            "${flags[@]}"
