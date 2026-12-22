@@ -43,7 +43,7 @@ These are things One For All adds on top of reading other mods' settings. Find t
 A box on screen that counts what you mine, with a rate per hour and a timer that pauses when you stop.
 
 - Tracks Mithril, Titanium, Diamond, Gold, Iron, Coal, Lapis, Redstone and Emerald, plus Mithril, Gemstone and Glacite Powder.
-- Enchanted items count as 160 of the base item (an Enchanted Diamond Block is 25,600 Diamonds), so a compactor doesn't throw the numbers off.
+- Enchanted items count as 160 of the base item (an Enchanted Diamond Block is 25,600 Diamonds), so a compactor doesn't throw the numbers off. What a compactor makes inside your sacks isn't counted again.
 - Counts what goes into your sacks and what lands in your inventory. Taking items out of your sacks isn't counted as mining, and neither is anything that changes while a chest, trade or other menu is open.
 - Powder comes from the scoreboard, or from the tab list's Powders widget if your scoreboard doesn't show it.
 - Shows up in the Dwarven Mines, Crystal Hollows, Mineshafts, Gold Mine and Deep Caverns, or anywhere you've mined in the last 10 minutes. You can move it, resize it and pick which items it shows.

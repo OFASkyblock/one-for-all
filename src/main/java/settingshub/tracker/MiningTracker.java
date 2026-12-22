@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -17,7 +18,9 @@ import java.util.regex.Pattern;
  *
  * Where the numbers come from:
  * <ul>
- * <li>Hypixel's "[Sacks]" chat message, whose hover lists what went into your sacks.</li>
+ * <li>Hypixel's "[Sacks]" chat message, whose hovers list what went into your sacks and what came
+ * out. Compactors work inside the sacks, so enchanted items that appear while base items disappear
+ * were already counted when they were mined.</li>
  * <li>Your inventory, for items that didn't go into a sack. Only gains count, only while no
  * menu is open, and totals are compared in base-item terms so a compactor squashing 160 Diamonds
  * into an Enchanted Diamond isn't counted twice.</li>
@@ -123,7 +126,11 @@ public final class MiningTracker {
 	private long scoreboardPowderAt = Long.MIN_VALUE / 2;
 
 	private long supercraftAt = Long.MIN_VALUE / 2, stashAt = Long.MIN_VALUE / 2, bazaarAt = Long.MIN_VALUE / 2;
-	private String bazaarText = "";
+	private String bazaarText = "", supercraftText = "";
+	/** Enchanted items that landed in the inventory, until a sack message can say what they were made of. */
+	private record Pending(Resource resource, long amount, long until) {}
+	private final List<Pending> pending = new ArrayList<>();
+	private EnumMap<Resource, Long> enchantedBase = new EnumMap<>(Resource.class);
 	private long settleUntil = Long.MIN_VALUE / 2, lastMenuAt = Long.MIN_VALUE / 2;
 	/** Dropped, or gone from the inventory some other way outside a menu. */
 	private final EnumMap<Resource, Long> lost = new EnumMap<>(Resource.class);
@@ -157,15 +164,33 @@ public final class MiningTracker {
 	 */
 	public void onSackMessage(String added, String removed, long now) {
 		// Moving a stash into your sacks isn't mining
-		if (now - stashAt < SACK_DELAY_MS) return;
-		EnumMap<Resource, Long> plus = sackLines(added, '+', now);
-		if (plus.isEmpty()) return;
-		// Supercrafting takes the base items out of your sacks and puts the enchanted ones in
-		boolean crafted = now - supercraftAt < SACK_DELAY_MS;
-		EnumMap<Resource, Long> minus = crafted ? sackLines(removed, '-', now) : new EnumMap<>(Resource.class);
-		for (var e : plus.entrySet()) {
-			Resource r = e.getKey();
-			long amount = e.getValue() - minus.getOrDefault(r, 0L);
+		boolean stash = now - stashAt < SACK_DELAY_MS;
+		EnumMap<Resource, TreeMap<Long, Long>> plus = sackLines(added, '+', now), minus = sackLines(removed, '-', now);
+		// A long list ends in "and 12 other items", so what an enchanted item was made of may be missing
+		boolean cutOff = removed != null && removed.contains("other items");
+		for (Resource r : Resource.values()) {
+			TreeMap<Long, Long> in = plus.getOrDefault(r, new TreeMap<>()), out = minus.getOrDefault(r, new TreeMap<>());
+			if (in.isEmpty() && out.isEmpty()) continue;
+			// Compactors and supercrafting turn items in the sacks into a bigger one. Going up from the
+			// smallest, whatever was taken out pays for the bigger ones that came in; only the rest is new.
+			TreeMap<Long, Long> sizes = new TreeMap<>(in);
+			sizes.putAll(out);
+			long taken = 0, amount = 0, compacted = 0;
+			for (long size : sizes.keySet()) {
+				long came = in.getOrDefault(size, 0L);
+				if (size > 1) {
+					long made = cutOff ? came : Math.min(taken, came);
+					taken = Math.max(0, taken - made);
+					came -= made;
+					compacted += made;
+				}
+				amount += came;
+				taken += out.getOrDefault(size, 0L);
+			}
+			// Without an enchanted sack the compactor puts its result in the inventory instead
+			if (taken > 0) compacted += dropPending(r, taken);
+			if (compacted > 0) say("not counted: " + number(compacted) + " " + r.label + " compacted or crafted from your sacks");
+			if (stash) continue;
 			// Items you put in by hand from your inventory already counted when you picked them up
 			if (amount > 0 && now <= depositedUntil) amount -= consume(deposited, r, amount);
 			// Same for items that left the inventory outside a menu: if they went into a sack, they
@@ -195,11 +220,15 @@ public final class MiningTracker {
 		onSackMessage(hover, null, now);
 	}
 
-	/** Totals by resource from one sack hover, in base items, skipping what came from the Bazaar. */
-	private EnumMap<Resource, Long> sackLines(String hover, char sign, long now) {
-		EnumMap<Resource, Long> out = new EnumMap<>(Resource.class);
+	/**
+	 * What one sack hover lists, by resource and then by item size (1 for Iron, 160 for Enchanted
+	 * Iron), in base items. Skips what came from the Bazaar or a supercraft.
+	 */
+	private EnumMap<Resource, TreeMap<Long, Long>> sackLines(String hover, char sign, long now) {
+		EnumMap<Resource, TreeMap<Long, Long>> out = new EnumMap<>(Resource.class);
 		if (hover == null) return out;
-		boolean bazaar = now - bazaarAt < SACK_DELAY_MS;
+		boolean bazaar = sign == '+' && now - bazaarAt < SACK_DELAY_MS;
+		boolean crafted = sign == '+' && now - supercraftAt < SACK_DELAY_MS;
 		for (String line : hover.split("\n")) {
 			Matcher m = SACK_LINE.matcher(line);
 			if (!m.matches() || m.group(1).charAt(0) != sign) continue;
@@ -210,7 +239,9 @@ public final class MiningTracker {
 			if (unit == null) continue;
 			// "[Bazaar] Claimed 640x Enchanted Iron ..." lands in your sacks too
 			if (bazaar && bazaarText.contains(name)) continue;
-			out.merge(unit.resource(), delta * unit.weight(), Long::sum);
+			// Supercrafting can take from the inventory, which the "removed" part doesn't show
+			if (crafted && unit.weight() > 1 && supercraftText.contains(name)) continue;
+			out.computeIfAbsent(unit.resource(), k -> new TreeMap<>()).merge(unit.weight(), delta * unit.weight(), Long::sum);
 		}
 		return out;
 	}
@@ -218,8 +249,10 @@ public final class MiningTracker {
 	/** Any chat line: catches "Moved 64 Mithril from your Sacks to your inventory." */
 	public void onChat(String plain, long now) {
 		if (plain == null) return;
-		if (plain.startsWith("You Supercrafted ")) supercraftAt = now;
-		else if (plain.startsWith("You have successfully transferred your items from this stash to your sacks")) stashAt = now;
+		if (plain.startsWith("You Supercrafted ")) {
+			supercraftAt = now;
+			supercraftText = plain.toLowerCase(Locale.ROOT);
+		} else if (plain.startsWith("You have successfully transferred your items from this stash to your sacks")) stashAt = now;
 		else if (plain.toLowerCase(Locale.ROOT).contains("stash")) settle(now);
 		else if (plain.startsWith("[Bazaar] Claimed ")) {
 			bazaarAt = now;
@@ -240,11 +273,15 @@ public final class MiningTracker {
 	 * items leaving the inventory go into a sack and will show up in the next sack message.
 	 */
 	public void onInventory(Map<String, Integer> countsById, boolean menuOpen, boolean sackMenu, long now) {
-		EnumMap<Resource, Long> now_ = new EnumMap<>(Resource.class);
+		EnumMap<Resource, Long> now_ = new EnumMap<>(Resource.class), enchanted = new EnumMap<>(Resource.class);
 		for (Map.Entry<String, Integer> e : countsById.entrySet()) {
 			Unit unit = BY_ID.get(e.getKey());
-			if (unit != null) now_.merge(unit.resource(), unit.weight() * e.getValue(), Long::sum);
+			if (unit == null) continue;
+			now_.merge(unit.resource(), unit.weight() * e.getValue(), Long::sum);
+			if (unit.weight() > 1) enchanted.merge(unit.resource(), unit.weight() * e.getValue(), Long::sum);
 		}
+		EnumMap<Resource, Long> enchantedBefore = enchantedBase;
+		enchantedBase = enchanted;
 		EnumMap<Resource, Long> base = inventoryBase;
 		inventoryBase = now_;
 		if (menuOpen) lastMenuAt = now;
@@ -271,7 +308,9 @@ public final class MiningTracker {
 			}
 			if (now <= withdrawnUntil) diff -= consume(withdrawn, r, diff);
 			if (diff > 0 && now <= lostUntil) diff -= consume(lost, r, diff);
-			gain(r, diff, now, "inventory");
+			long hold = Math.clamp(enchanted.getOrDefault(r, 0L) - enchantedBefore.getOrDefault(r, 0L), 0, Math.max(0, diff));
+			if (hold > 0) pending.add(new Pending(r, hold, now + SACK_DELAY_MS));
+			gain(r, diff - hold, now, "inventory");
 		}
 	}
 
@@ -324,9 +363,30 @@ public final class MiningTracker {
 		activeMs = 0;
 		lastGainAt = 0;
 		deposited.clear();
+		pending.clear();
+	}
+
+	/** Takes up to {@code amount} off the held-back enchanted items. Returns how much it took. */
+	private long dropPending(Resource r, long amount) {
+		long left = amount;
+		for (int i = 0; i < pending.size() && left > 0; i++) {
+			Pending p = pending.get(i);
+			if (p.resource() != r) continue;
+			long used = Math.min(left, p.amount());
+			left -= used;
+			pending.set(i, new Pending(r, p.amount() - used, p.until()));
+		}
+		pending.removeIf(p -> p.amount() == 0);
+		return amount - left;
 	}
 
 	public void tick(long now) {
+		if (!pending.isEmpty()) {
+			// No sack message explained these, so they're new
+			List<Pending> due = pending.stream().filter(p -> now >= p.until()).toList();
+			pending.removeAll(due);
+			for (Pending p : due) gain(p.resource(), p.amount(), now, "inventory");
+		}
 		if (lastTickAt != 0 && lastGainAt != 0 && now - lastGainAt < IDLE_MS) {
 			activeMs += Math.min(now - lastTickAt, 2_000);
 		}
@@ -370,11 +430,19 @@ public final class MiningTracker {
 
 	private void gain(Resource r, long amount, long now, String source) {
 		if (amount <= 0) return;
-		if (debug != null) debug.accept("+" + String.format(Locale.ROOT, "%,d", amount) + " " + r.label + " from " + source);
+		say("+" + number(amount) + " " + r.label + " from " + source);
 		totals.merge(r, amount, Long::sum);
 		if (lastGainAt == 0 || now - lastGainAt >= IDLE_MS) lastTickAt = now;
 		lastGainAt = now;
 		if (onGain != null) onGain.accept(r, amount);
+	}
+
+	private void say(String line) {
+		if (debug != null) debug.accept(line);
+	}
+
+	private static String number(long n) {
+		return String.format(Locale.ROOT, "%,d", n);
 	}
 
 	private static long consume(EnumMap<Resource, Long> pool, Resource r, long wanted) {

@@ -55,7 +55,49 @@ public final class TrackerTest {
 				"Removed items:\n  -16,000 Iron Ingot (Mining Sack)"), t0 + 20_000);
 		check(t.total(Resource.IRON) == 300, "supercrafting Enchanted Iron isn't 16,000 iron mined, but the 300 mined alongside still count: " + t.total(Resource.IRON));
 		t.onSackHovers(List.of("Added items:\n  +100 Enchanted Iron (Mining Sack)", "Removed items:\n  -16,000 Iron Ingot (Mining Sack)"), t0 + 60_000);
-		check(t.total(Resource.IRON) == 16_300, "but long after a supercraft the sack message counts as usual");
+		check(t.total(Resource.IRON) == 300, "and without the supercraft message, iron turning into Enchanted Iron still isn't mined: " + t.total(Resource.IRON));
+
+		t = new MiningTrackerAccess().make();
+		t.onChat("You Supercrafted Enchanted Iron x10!", t0);
+		t.onSackHovers(List.of("Added items:\n  +10 Enchanted Iron (Mining Sack)"), t0 + 20_000);
+		check(t.total(Resource.IRON) == 0, "supercrafting from iron in the inventory into the sack isn't mined: " + t.total(Resource.IRON));
+
+		// Since October 2026 Personal Compactors work inside the sacks
+		System.out.println("Compactors working inside the sacks:");
+		t = new MiningTrackerAccess().make();
+		long mined = 0;
+		for (int i = 0; i < 20; i++) {
+			// 1,300 mined and 8 x 160 of it compacted, every 30 seconds
+			t.onSackHovers(List.of("Added items:\n  +1,300 Emerald (Mining Sack)\n  +8 Enchanted Emerald (Large Enchanted Mining Sack)",
+					"Removed items:\n  -1,280 Emerald (Mining Sack)"), t0 + i * 30_000L);
+			mined += 1_300;
+		}
+		check(t.total(Resource.EMERALD) == mined, "26,000 mined and compacted is 26,000, not about 50,000: " + t.total(Resource.EMERALD));
+
+		t = new MiningTrackerAccess().make();
+		t.onSackHovers(List.of("Added items:\n  +500 Iron Ingot (Mining Sack)\n  +200 Enchanted Iron (Mining Sack)\n  +1 Enchanted Iron Block (Mining Sack)",
+				"Removed items:\n  -32,000 Iron Ingot (Mining Sack)\n  -160 Enchanted Iron (Mining Sack)"), t0);
+		check(t.total(Resource.IRON) == 500, "iron to enchanted to a block in one message counts what was mined: " + t.total(Resource.IRON));
+		t.onSackHovers(List.of("Added items:\n  +1 Enchanted Iron Block (Mining Sack)", "Removed items:\n  -25,600 Iron Ingot (Mining Sack)"), t0 + 1_000);
+		check(t.total(Resource.IRON) == 500, "also when the step in between isn't listed: " + t.total(Resource.IRON));
+		t.onSackHovers(List.of("Added items:\n  +30 Enchanted Iron (Mining Sack)", "Removed items:\n  -4,600 Iron Ingot (Mining Sack)"), t0 + 2_000);
+		check(t.total(Resource.IRON) == 700, "or when 200 mined was taken off the removed amount: " + t.total(Resource.IRON));
+		t.onSackHovers(List.of("Added items:\n  +3 Enchanted Iron (Mining Sack)", "Removed items:\n  -64 Mithril (Mining Sack)\n  and 3 other items"), t0 + 3_000);
+		check(t.total(Resource.IRON) == 700, "a cut-off list can't hide it: " + t.total(Resource.IRON));
+
+		// No enchanted sack: the result lands in the inventory, the sack message follows later
+		t = new MiningTrackerAccess().make();
+		t.onInventory(Map.of(), false, false, t0);
+		t.onInventory(Map.of("ENCHANTED_GOLD", 4), false, false, t0 + 100);
+		t.tick(t0 + 10_000);
+		t.onSackHovers(List.of("Added items:\n  +700 Gold Ingot (Mining Sack)", "Removed items:\n  -640 Gold Ingot (Mining Sack)"), t0 + 20_000);
+		t.tick(t0 + 60_000);
+		check(t.total(Resource.GOLD) == 700, "compacted into the inventory isn't counted on top: " + t.total(Resource.GOLD));
+		t.onInventory(Map.of("ENCHANTED_GOLD", 5), false, false, t0 + 100_000);
+		t.tick(t0 + 101_000);
+		check(t.total(Resource.GOLD) == 700, "an enchanted item in the inventory waits for the next sack message");
+		t.tick(t0 + 140_000);
+		check(t.total(Resource.GOLD) == 860, "and counts when no sack message explains it: " + t.total(Resource.GOLD));
 
 		t = new MiningTrackerAccess().make();
 		t.onChat("[Bazaar] Claimed 640x Enchanted Iron worth 1,200,000 coins bought for 1,875 each!", t0);
@@ -146,12 +188,14 @@ public final class TrackerTest {
 		t.onInventory(Map.of("IRON_INGOT", 40), false, false, t0 + 50);
 		check(t.total(Resource.IRON) == 30, "picking up 30 iron");
 		t.onInventory(Map.of("IRON_INGOT", 30, "ENCHANTED_IRON", 1), false, false, t0 + 100);
+		t.tick(t0 + 100);
+		t.tick(t0 + 40_000);
 		check(t.total(Resource.IRON) == 180, "a compactor turning 160 iron into 1 Enchanted Iron while picking up 150 more adds 150, not 160 twice: " + t.total(Resource.IRON));
-		t.onInventory(Map.of("IRON_INGOT", 0, "ENCHANTED_IRON", 1), false, false, t0 + 150);
+		t.onInventory(Map.of("IRON_INGOT", 0, "ENCHANTED_IRON", 1), false, false, t0 + 40_150);
 		check(t.total(Resource.IRON) == 180, "dropping or selling items doesn't subtract");
-		t.onInventory(Map.of("IRON_INGOT", 500, "ENCHANTED_IRON", 1), true, false, t0 + 200);
+		t.onInventory(Map.of("IRON_INGOT", 500, "ENCHANTED_IRON", 1), true, false, t0 + 40_200);
 		check(t.total(Resource.IRON) == 180, "items from a chest or trade (menu open) don't count");
-		t.onInventory(Map.of("IRON_INGOT", 500, "ENCHANTED_IRON", 1), false, false, t0 + 250);
+		t.onInventory(Map.of("IRON_INGOT", 500, "ENCHANTED_IRON", 1), false, false, t0 + 40_250);
 		check(t.total(Resource.IRON) == 180, "and closing the menu doesn't count them either");
 
 		System.out.println("Sack withdrawals and deposits:");

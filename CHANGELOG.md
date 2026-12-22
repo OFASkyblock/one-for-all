@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.5
+
+**Fixed: the Mining Tracker counted ores twice if you use a Personal Compactor.** Since Hypixel's compactor rework, compactors work inside your sacks. The tracker counted the ore when you mined it and then again as an enchanted item when it was compacted, so numbers came out around twice too high. Switching a compactor on for ores you already had counted those as well.
+
+- Also fixed for compactors that put the enchanted item in your inventory because you don't have the enchanted sack. Enchanted items that land in your inventory now show up in the count after about 35 seconds, once the sack message has had time to arrive.
+- Supercrafting from your inventory into your sacks no longer counts.
+- `/ofa tracker debug` now also says what it left out and why.
+- A goal you set before this update keeps the progress it had, including what was counted twice. Start it over with `/ofa goal <item> restart`.
+
 ## 1.0.4
 
 **Minecraft 26.3: typing works.** The search box and the boxes for numbers and text didn't get any letters on 26.3. If you play on 26.3, update.
