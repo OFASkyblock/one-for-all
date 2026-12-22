@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+**If you're on 1.0.1 or 1.0.2, update.** Some of Skyblocker's settings are boxes you type a number in, like the scale of the dungeon map. One For All showed those as sliders with no sensible limits, so dragging one could set a scale to almost 0 or to something absurdly big. They're boxes to type in now, and they only take numbers the mod allows. If something of Skyblocker's went missing or looks huge after you touched one of those sliders, set its scale back to 1.
+
+**Undo puts sliders back exactly.** It used to round to the slider's nearest step, so 100 could come back as 100.4.
+
 ## 1.0.2
 
 One For All moved to [github.com/OFASkyblock/one-for-all](https://github.com/OFASkyblock/one-for-all). The links and author name in Mod Menu now point there. Nothing else changed, so if you already have 1.0.1 you don't need to update.

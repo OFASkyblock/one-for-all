@@ -19,6 +19,18 @@ public final class YaclTest {
     Setting lk = Main.find(sb, "Locked One"); Main.check(lk.readOnly, "unavailable option is read-only"); lk.toggle(); Main.check(!Fake.bool.binding.v && lk.getBoolean() == false, "read-only option not written");
     Setting bt = Main.find(sb, "Edit HUD"); Main.check(bt.kind == Setting.Kind.LINK && bt.display().equals("Open"), "a button becomes a link instead of failing the whole mod");
     Main.check(Main.find(sb, "Odd One").kind == Setting.Kind.LINK, "an option that can't be read becomes a link too");
+    Setting sc = Main.find(sb, "Map Scaling"); Main.check(sc.kind == Setting.Kind.TEXT, "a typed number box isn't a slider from 0 to 3e38: " + sc.kind);
+    if (sc.kind == Setting.Kind.TEXT) {
+      Main.check(sc.getText().equals("1"), "shows 1.0 as 1: " + sc.getText());
+      Main.check(sc.setText("1.25") && Fake.scaling.binding.v == 1.25f && sc.getText().equals("1.25"), "typing a number writes a Float: " + Fake.scaling.binding.v);
+      Main.check(!sc.setText("abc") && !sc.setText("") && Fake.scaling.binding.v == 1.25f, "not a number: refused");
+      Main.check(!sc.setText("NaN") && !sc.setText("Infinity") && Fake.scaling.binding.v == 1.25f, "NaN and Infinity: refused");
+      Main.check(!sc.setText("0") && !sc.setText("-3") && Fake.scaling.binding.v == 1.25f, "below the mod's minimum: refused");
+      Setting ti = Main.find(sb, "Title Scale"); Main.check(ti.getText().equals("1100") && !ti.setText("1401") && ti.setText("1,200") && Fake.title.binding.v == 1200f, "above the maximum refused, 1,200 accepted: " + ti.getText());
+    }
+    // the mod's own value can sit between two steps: undo has to put exactly that back
+    Fake.slider.binding.v = 13; Fake.slider.pending = 13; History.clear();
+    sl.setNumber(20); History.undoLast(java.util.List.of(sb)); Main.check(Fake.slider.binding.v == 13, "undo doesn't round to the slider's step: " + Fake.slider.binding.v);
     System.out.println(Main.failures == 0 ? "ALL PASSED" : Main.failures + " FAILED");
   }
 }

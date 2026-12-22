@@ -24,6 +24,13 @@ final class Numbers {
 		return isInteger(type) || type == float.class || type == Float.class || type == double.class || type == Double.class;
 	}
 
+	/** A number the way a player would type it: 1 instead of 1.0, and never 1.0E7. */
+	static String plain(Number value) {
+		double d = value.doubleValue();
+		if (Double.isNaN(d) || Double.isInfinite(d)) return value.toString();
+		return new java.math.BigDecimal(value.toString()).stripTrailingZeros().toPlainString();
+	}
+
 	/** Parses text as the given number type, null if it isn't one. */
 	static Object parse(String text, Class<?> type) {
 		try {

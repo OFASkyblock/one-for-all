@@ -164,6 +164,24 @@ public final class YaclAdapter implements Adapter {
 						Reflect.call(controller, "setPendingValue", Math.floorMod(current + direction, length));
 						apply(option);
 					});
+		} else if (value instanceof Number && Reflect.isA(controller, PKG + "gui.controllers.string.IStringController")) {
+			// A box to type a number in. YACL calls these sliders too, but without a limit they'd
+			// run from 0 to 3e38, and one drag would write nonsense into the mod's config
+			double min = ((Number) Reflect.call(controller, "min")).doubleValue();
+			double max = ((Number) Reflect.call(controller, "max")).doubleValue();
+			setting = Setting.text(entry, name, description, path,
+					() -> Numbers.plain((Number) Reflect.call(option, "pendingValue")),
+					text -> {
+						Object number = Numbers.parse(text, value.getClass());
+						// Checked before it's squeezed into an int, where a huge number would wrap around
+						Object typed = Numbers.parse(text, Double.class);
+						if (number == null || typed == null) return false;
+						double d = (Double) typed;
+						if (!(d >= min && d <= max) || Double.isInfinite(d)) return false;
+						Reflect.call(option, "requestSet", number);
+						apply(option);
+						return true;
+					});
 		} else if (Reflect.isA(controller, PKG + "gui.controllers.slider.ISliderController")) {
 			double min = ((Number) Reflect.call(controller, "min")).doubleValue();
 			double max = ((Number) Reflect.call(controller, "max")).doubleValue();

@@ -108,7 +108,7 @@ public final class History {
 		try {
 			switch (change.kind) {
 				case TOGGLE -> target.setBoolean((Boolean) change.before);
-				case SLIDER -> target.setNumber((Double) change.before);
+				case SLIDER -> target.restoreNumber((Double) change.before);
 				case TEXT -> target.setText((String) change.before);
 				case CYCLE -> {
 					int back = -Integer.signum(change.steps);

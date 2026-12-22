@@ -233,6 +233,11 @@ public final class Setting {
 		}
 	}
 
+	/** Undo: writes a value the setting had before as it was, without snapping it to the slider's steps. */
+	void restoreNumber(double value) {
+		write(() -> numberSet.accept(value));
+	}
+
 	/** @return false when the mod refused the text */
 	public boolean setText(String value) {
 		boolean[] accepted = {false};
