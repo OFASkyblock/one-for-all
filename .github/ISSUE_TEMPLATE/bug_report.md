@@ -14,7 +14,7 @@ labels: bug
 
 **Versions**
 - One For All:
-- Minecraft: 26.2
+- Minecraft: 26.2 or 26.3
 - Fabric Loader:
 - Your SkyBlock mods and their versions (SkyHanni, Skyblocker, Odin, ...):
 

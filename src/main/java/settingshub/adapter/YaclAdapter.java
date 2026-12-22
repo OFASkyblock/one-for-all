@@ -98,7 +98,16 @@ public final class YaclAdapter implements Adapter {
 					continue;
 				}
 				for (Object option : (Collection<?>) Reflect.call(group, "options")) {
-					Setting setting = read(entry, option, path);
+					Setting setting;
+					try {
+						setting = read(entry, option, path);
+					} catch (RuntimeException e) {
+						// One odd option shouldn't cost the player the whole mod
+						String name = name(option);
+						Hub.LOG.warn("[One For All] {}: couldn't read the option \"{}\"", entry.name, name, e);
+						if (name.isEmpty()) continue;
+						setting = Setting.link(entry, name, "One For All can't read this one, but it can open the mod's own menu.", path, () -> "");
+					}
 					if (setting == null) continue;
 					// A YACL group is sometimes one feature, sometimes a bucket of unrelated ones;
 					// the featurizer decides that from whether the group has a main switch
@@ -113,6 +122,14 @@ public final class YaclAdapter implements Adapter {
 		return list instanceof Collection<?> c ? Integer.toString(c.size()) : "?";
 	}
 
+	private static String name(Object option) {
+		try {
+			return Texts.of(Reflect.call(option, "name"));
+		} catch (RuntimeException e) {
+			return "";
+		}
+	}
+
 	private static String description(Object optionOrGroup) {
 		Object description = Reflect.callIfPresent(optionOrGroup, "description");
 		if (description == null) return "";
@@ -124,6 +141,13 @@ public final class YaclAdapter implements Adapter {
 		Object controller = Reflect.call(option, "controller");
 		String controllerName = controller.getClass().getSimpleName();
 		if (controllerName.contains("Label")) return null; // just a line of text in YACL's menu
+		if (Reflect.isA(option, PKG + "api.ButtonOption")) {
+			// Runs something instead of holding a value: YACL throws if you ask a button for one
+			Setting button = Setting.link(entry, Texts.of(Reflect.call(option, "name")), description(option), path,
+					() -> Texts.of(Reflect.callIfPresent(controller, "formatValue")));
+			if (Boolean.FALSE.equals(Reflect.callIfPresent(option, "available"))) button.readOnly = true;
+			return button;
+		}
 		// Re-read from the mod: drops anything the temporary backend switch left in the pending value
 		Reflect.callIfPresent(option, "forgetPendingValue");
 		String name = Texts.of(Reflect.call(option, "name"));

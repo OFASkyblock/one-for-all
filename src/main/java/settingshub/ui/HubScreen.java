@@ -10,12 +10,12 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
 import settingshub.core.Impl;
 import settingshub.core.Library;
 import settingshub.core.ModEntry;
+import settingshub.platform.Platform;
 
 /**
  * The hub screen. All of the layout and behaviour lives in {@link HubView}, which doesn't know
@@ -91,7 +91,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 	@Override
 	public void openLink(String url) {
 		// Asks first, then comes back here
-		net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(this, url);
+		Platform.openLink(this, url);
 	}
 
 	@Override
@@ -99,6 +99,9 @@ public final class HubScreen extends Screen implements HubView.Host {
 		if (version == null) {
 			version = FabricLoader.getInstance().getModContainer(Hub.MOD_ID)
 					.map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
+			// 1.0.1+mc26.3 reads as 1.0.1
+			int build = version.indexOf('+');
+			if (build > 0) version = version.substring(0, build);
 		}
 		return version;
 	}
@@ -149,17 +152,17 @@ public final class HubScreen extends Screen implements HubView.Host {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		return view.mouseClicked(event.x(), event.y(), event.button()) || super.mouseClicked(event, doubleClick);
+		return view.mouseClicked(event.x(), event.y(), Platform.button(event)) || super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-		return view.mouseDragged(event.x(), event.y(), event.button()) || super.mouseDragged(event, dragX, dragY);
+		return view.mouseDragged(event.x(), event.y(), Platform.button(event)) || super.mouseDragged(event, dragX, dragY);
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		return view.mouseReleased(event.x(), event.y(), event.button()) || super.mouseReleased(event);
+		return view.mouseReleased(event.x(), event.y(), Platform.button(event)) || super.mouseReleased(event);
 	}
 
 	@Override
@@ -169,8 +172,8 @@ public final class HubScreen extends Screen implements HubView.Host {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		int key = event.key();
-		if (key == GLFW.GLFW_KEY_ESCAPE) {
+		int key = Platform.key(event);
+		if (key == 256) {
 			// Esc backs out one level (edit, popup, search, feature page) before it closes the hub
 			if (!view.escape()) onClose();
 			return true;

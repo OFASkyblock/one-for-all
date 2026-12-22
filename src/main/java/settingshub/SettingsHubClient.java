@@ -1,6 +1,5 @@
 package settingshub;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -10,10 +9,10 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
 import settingshub.core.Prefs;
+import settingshub.platform.Platform;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import settingshub.tracker.GoalCommand;
@@ -35,8 +34,8 @@ public final class SettingsHubClient implements ClientModInitializer {
 		TrackerConfig.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
 		TrackerHooks.register();
 
-		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key." + Hub.MOD_ID + ".open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
+		openKey = KeyMappingHelper.registerKeyMapping(Platform.openKey(
+				"key." + Hub.MOD_ID + ".open",
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Hub.MOD_ID, "main"))));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {

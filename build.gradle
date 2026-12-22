@@ -2,7 +2,13 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = project.mod_version
+// One jar per Minecraft version: ./gradlew build -Pmc=26.3. What differs between them is in
+// versions/<mc>.properties and src/mc<mc>, everything else is shared.
+def mc = project.findProperty('mc') ?: project.default_mc
+def target = new Properties()
+file("versions/${mc}.properties").withInputStream { target.load(it) }
+
+version = "${project.mod_version}+mc${mc}"
 group = project.maven_group
 
 base {
@@ -16,18 +22,25 @@ repositories {
 	}
 }
 
-// 26.2 ships without obfuscation, so there are no mappings and no modImplementation.
+sourceSets {
+	main {
+		java.srcDir "src/mc${mc}/java"
+	}
+}
+
+// Minecraft ships without obfuscation, so there are no mappings and no modImplementation.
 // Nothing from the Skyblock mods or their config libraries is compiled in: SkyHanni
 // renames its copy of MoulConfig, and the others change between versions, so every
 // adapter reaches them by reflection at runtime instead.
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	minecraft "com.mojang:minecraft:${target.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${target.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${target.fabric_api_version}"
 }
 
 processResources {
 	inputs.property "version", project.version
+	inputs.property "minecraft_range", target.minecraft_range
 
 	filesMatching("fabric.mod.json") {
 		expand(inputs.properties)

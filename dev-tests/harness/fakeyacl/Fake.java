@@ -5,7 +5,7 @@ public final class Fake {
   record Txt(String s) implements Component { public String getString(){ return s; } }
   public static final class Desc { String t; Desc(String t){this.t=t;} public Component text(){ return new Txt(t); } }
   public static final class Binding<T> { public T v; Binding(T v){this.v=v;} }
-  public static final class Opt<T> { public String name; public Object controller; public Binding<T> binding; public T pending; public boolean available = true; public int applied;
+  public static class Opt<T> { public String name; public Object controller; public Binding<T> binding; public T pending; public boolean available = true; public int applied;
     Opt(String n, T v){ name=n; binding=new Binding<>(v); pending=v; }
     public Component name(){ return new Txt(name); } public Desc description(){ return new Desc("about " + name); } public Object controller(){ return controller; }
     public T pendingValue(){ return pending; } public void requestSet(T v){ pending = v; } public boolean applyValue(){ binding.v = pending; applied++; return true; }
@@ -17,6 +17,12 @@ public final class Fake {
     public void setPendingValue(int i){ o.requestSet(Mode.values()[i]); } public int getPendingValue(){ return o.pendingValue().ordinal(); } public int getCycleLength(){ return 3; } public Component formatValue(){ return new Txt(o.pendingValue().name()); } }
   static final class StringController implements IStringController<String> { Opt<String> o; StringController(Opt<String> o){this.o=o;} public String getString(){return o.pendingValue();} public void setFromString(String v){ o.requestSet(v); } public boolean isInputValid(String s){ return !s.isEmpty(); } }
   static final class LabelController { }
+  static final class ActionController { public Component formatValue(){ return new Txt("Open"); } }
+  /** Like YACL's ButtonOptionImpl: a button has no value, and asking for one throws. */
+  static final class Button extends Opt<Object> implements dev.isxander.yacl3.api.ButtonOption { Button(String n){ super(n, null); controller = new ActionController(); }
+    public Object pendingValue(){ throw new UnsupportedOperationException(); } public void requestSet(Object v){ throw new UnsupportedOperationException(); } }
+  /** An option this adapter has never seen, that throws when read. */
+  static final class Odd extends Opt<Object> { Odd(String n){ super(n, null); controller = new TickBoxController(); } public Object pendingValue(){ throw new IllegalStateException("odd"); } }
   static final class ColorController implements IStringController<Object> { public String getString(){return "#FF0000";} public void setFromString(String v){} public Component formatValue(){ return new Txt("#FF0000"); } }
   public static final class Group { String n; boolean root; List<Opt<?>> opts; Group(String n, boolean r, List<Opt<?>> o){this.n=n;root=r;opts=o;} public Component name(){return new Txt(n);} public boolean isRoot(){return root;} public List<Opt<?>> options(){return opts;} }
   public static final class Cat { public Component name(){ return new Txt("Dungeons"); } List<Group> g; Cat(List<Group> g){this.g=g;} public List<Group> groups(){ return g; } }
@@ -33,7 +39,7 @@ public final class Fake {
     // a pending value left behind (like the backend switch would) must be dropped by forgetPendingValue
     bool.pending = false;
     config = new Config();
-    config.cats = List.of(new Cat(List.of(new Group("", true, List.of(bool, label)), new Group("Map", false, List.of(slider, mode, text, color, locked)))));
+    config.cats = List.of(new Cat(List.of(new Group("", true, List.of(bool, label, new Button("Edit HUD"), new Odd("Odd One"))), new Group("Map", false, List.of(slider, mode, text, color, locked)))));
     return config;
   }
 }

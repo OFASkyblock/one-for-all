@@ -17,6 +17,8 @@ public final class YaclTest {
     Setting tx = Main.find(sb, "Party Message"); Main.check(tx.setText("gg") && Fake.text.binding.v.equals("gg"), "string controller writes"); Main.check(!tx.setText(""), "invalid input refused");
     Setting co = Main.find(sb, "Box Colour"); Main.check(co.kind == Setting.Kind.LINK && co.display().equals("#FF0000"), "colour becomes a link showing its value");
     Setting lk = Main.find(sb, "Locked One"); Main.check(lk.readOnly, "unavailable option is read-only"); lk.toggle(); Main.check(!Fake.bool.binding.v && lk.getBoolean() == false, "read-only option not written");
+    Setting bt = Main.find(sb, "Edit HUD"); Main.check(bt.kind == Setting.Kind.LINK && bt.display().equals("Open"), "a button becomes a link instead of failing the whole mod");
+    Main.check(Main.find(sb, "Odd One").kind == Setting.Kind.LINK, "an option that can't be read becomes a link too");
     System.out.println(Main.failures == 0 ? "ALL PASSED" : Main.failures + " FAILED");
   }
 }

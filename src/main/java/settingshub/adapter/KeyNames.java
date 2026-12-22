@@ -1,6 +1,6 @@
 package settingshub.adapter;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import settingshub.platform.Platform;
 
 /** A readable name for a stored key code, for showing keybinds the hub can't edit. */
 final class KeyNames {
@@ -9,7 +9,7 @@ final class KeyNames {
 	static String of(int code) {
 		if (code <= 0) return "None";
 		try {
-			return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString();
+			return Platform.keyName(code);
 		} catch (Throwable t) {
 			return "Key " + code;
 		}

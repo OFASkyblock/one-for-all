@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+**There are two downloads now, one for Minecraft 26.2 and one for 26.3.** Pick the one that matches your game: the version is in the file name (`mc26.2` or `mc26.3`). They have the same features. To take your favourites and goals to a new profile, copy its `config` folder over.
+
+**Fixed: Skyblocker's settings didn't show up.** Its tab said "couldn't read its settings: UnsupportedOperationException" and only had a link to Skyblocker's own menu. Skyblocker's menu has buttons in it, and one button was enough to make One For All give up on the whole mod. Buttons are now links to the mod's own menu, and all the other settings can be changed here. The same goes for any other mod that uses YACL.
+
+If a mod has a single option One For All can't read, only that option turns into a link now, instead of the whole mod.
+
 ## 1.0.0
 
 The first full release. One For All is out of beta: it's been used in-game on Hypixel with SkyHanni, Skyblocker, Feesh, SkyOcean, SBO, Butcher and Odin. This version also fixes the Mining Tracker counting things you didn't mine, like your inventory after a warp, dropped items and things from menus.

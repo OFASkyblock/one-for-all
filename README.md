@@ -6,7 +6,7 @@ One menu for the settings of all your Hypixel SkyBlock mods.
 
 [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20One%20For%20All-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ofaskyblock)
 
-One For All is a client-side Fabric mod for **Minecraft 26.2**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
+One For All is a client-side Fabric mod for **Minecraft 26.2 and 26.3**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
 
 Open it with **Right Shift**, `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
 
@@ -98,13 +98,13 @@ Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapi
 
 ## Status
 
-Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The Mining Tracker's counting was reworked in 1.0.0. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
+Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
 
 Some things to know:
 
 - **Mod updates can break a tab.** SBO, Odin and Butcher don't have a config API, so One For All reads them through their internals. If one of them changes how it stores settings, its tab turns red until One For All is updated. The rest of the menu keeps working. Hover the red tab, or look for `[One For All]` lines in `logs/latest.log`, to see why.
 - **It writes to other mods' config files.** That's the point, but it's also why the backups exist.
-- **Minecraft 26.2 only** for now.
+- **Minecraft 26.2 and 26.3**, with a separate download for each. The version is in the file name. On 26.3 you can only use the SkyBlock mods that have been updated to it themselves.
 
 ## Is it allowed on Hypixel?
 
@@ -133,10 +133,11 @@ One For All is free and always will be. If it saves you time and you'd like to s
 ## Building
 
 ```
-./gradlew build
+./gradlew build -Pmc=26.2
+./gradlew build -Pmc=26.3
 ```
 
-Needs Java 25. The jar ends up in `build/libs/`. GitHub Actions builds and tests every push to `main`. When `mod_version` in `gradle.properties` is new, it also publishes a release with the jar and that version's notes from `CHANGELOG.md`. `dev-tests/` has the offline test harness and the tool that renders the preview images above (see its README).
+Needs Java 25. The jars end up in `build/libs/`. Each Minecraft version has a file in `versions/` and its own small `Platform` class in `src/mc<version>`; everything else is shared. GitHub Actions builds and tests every push to `main`. When `mod_version` in `gradle.properties` is new, it also publishes a release with a jar for each Minecraft version and that version's notes from `CHANGELOG.md`. `dev-tests/` has the offline test harness and the tool that renders the preview images above (see its README).
 
 ## License
 
