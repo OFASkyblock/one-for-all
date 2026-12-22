@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+One For All moved to [github.com/OFASkyblock/one-for-all](https://github.com/OFASkyblock/one-for-all). The links and author name in Mod Menu now point there. Nothing else changed, so if you already have 1.0.1 you don't need to update.
+
 ## 1.0.1
 
 **There are two downloads now, one for Minecraft 26.2 and one for 26.3.** Pick the one that matches your game: the version is in the file name (`mc26.2` or `mc26.3`). They have the same features. To take your favourites and goals to a new profile, copy its `config` folder over.
