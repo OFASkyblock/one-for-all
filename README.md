@@ -8,7 +8,7 @@ One menu for the settings of all your Hypixel SkyBlock mods.
 
 One For All is a client-side Fabric mod for **Minecraft 26.2 and 26.3**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
 
-Open it with **Right Shift**, `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
+Open it with the **]** key (you can change it in Controls), `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
 
 ![The Mining category](preview/1-mining.png)
 

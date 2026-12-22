@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+**Minecraft 26.3: typing works.** The search box and the boxes for numbers and text didn't get any letters on 26.3. If you play on 26.3, update.
+
+**The menu opens with ] now** instead of Right Shift, because Odin's menu uses Right Shift too. If you've already played with One For All, Minecraft remembers your old key: change it under Options > Controls > Key Binds, or keep using `/ofa`.
+
 ## 1.0.3
 
 **If you're on 1.0.1 or 1.0.2, update.** Some of Skyblocker's settings are boxes you type a number in, like the scale of the dungeon map. One For All showed those as sliders with no sensible limits, so dragging one could set a scale to almost 0 or to something absurdly big. They're boxes to type in now, and they only take numbers the mod allows. If something of Skyblocker's went missing or looks huge after you touched one of those sliders, set its scale back to 1.

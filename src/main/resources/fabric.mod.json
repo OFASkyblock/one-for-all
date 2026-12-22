@@ -3,7 +3,7 @@
   "id": "oneforall",
   "version": "${version}",
   "name": "One For All",
-  "description": "One searchable menu for the settings of every Hypixel SkyBlock mod you have installed: Skyblocker, SkyHanni, Feesh, SkyOcean, SBO, Butcher, Odin and any other mod that uses YACL or ResourcefulConfig. Also has a Mining Tracker with goals. Open it with /oneforall (or /ofa) or Right Shift.",
+  "description": "One searchable menu for the settings of every Hypixel SkyBlock mod you have installed: Skyblocker, SkyHanni, Feesh, SkyOcean, SBO, Butcher, Odin and any other mod that uses YACL or ResourcefulConfig. Also has a Mining Tracker with goals. Open it with /oneforall (or /ofa) or ].",
   "authors": ["OFASkyblock"],
   "contact": {
     "homepage": "https://github.com/OFASkyblock/one-for-all",

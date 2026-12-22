@@ -14,9 +14,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 public final class Platform {
 	private Platform() {}
 
-	/** The hub's own keybind, Right Shift unless the player changes it. */
+	/** The hub's own keybind, ] unless the player changes it. (Right Shift is Odin's.) */
 	public static KeyMapping openKey(String name, KeyMapping.Category category) {
-		return new KeyMapping(name, InputConstants.Type.KEYSYM, InputConstants.KEY_RSHIFT, category);
+		return new KeyMapping(name, InputConstants.Type.KEYSYM, InputConstants.KEY_RBRACKET, category);
 	}
 
 	public static int key(KeyEvent event) {
@@ -32,6 +32,11 @@ public final class Platform {
 	public static String keyName(int code) {
 		return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString();
 	}
+
+	/** Lets the screen receive typed characters. 26.2 always sends them, so there's nothing to switch on. */
+	public static void startTyping(Screen screen) {}
+
+	public static void stopTyping(Screen screen) {}
 
 	/** Asks before opening the link, then goes back to the screen. */
 	public static void openLink(Screen from, String url) {

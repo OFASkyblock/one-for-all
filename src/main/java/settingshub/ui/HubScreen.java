@@ -28,6 +28,8 @@ public final class HubScreen extends Screen implements HubView.Host {
 	private Library library = Library.build(java.util.List.of());
 	private boolean refreshOnInit = true;
 	private String version;
+	/** The key that opened the hub is still held, so the characters it repeats aren't a search. */
+	private boolean openKeyHeld;
 
 	/**
 	 * Coming back from a mod's own menu. Menus that know their parent come back by themselves;
@@ -42,6 +44,11 @@ public final class HubScreen extends Screen implements HubView.Host {
 		super(Component.literal("One For All"));
 		this.parent = parent;
 		if (query != null && !query.isBlank()) view.setSearch(query.trim());
+	}
+
+	/** Opened with the keybind. @param held whether the key is still down */
+	public void openedByKey(boolean held) {
+		openKeyHeld = held;
 	}
 
 	// ---- HubView.Host ----------------------------------------------------------------------
@@ -110,6 +117,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 
 	@Override
 	protected void init() {
+		Platform.startTyping(this);
 		if (draw == null) draw = new GuiDraw(font);
 		if (refreshOnInit) {
 			refreshOnInit = false;
@@ -137,6 +145,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 	public void removed() {
 		// Also covers leaving some other way (disconnecting, another mod opening a screen)
 		Hub.saveAll();
+		Platform.stopTyping(this);
 		super.removed();
 	}
 
@@ -162,6 +171,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		openKeyHeld = false;
 		return view.mouseReleased(event.x(), event.y(), Platform.button(event)) || super.mouseReleased(event);
 	}
 
@@ -183,7 +193,14 @@ public final class HubScreen extends Screen implements HubView.Host {
 	}
 
 	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openKeyHeld = false;
+		return super.keyReleased(event);
+	}
+
+	@Override
 	public boolean charTyped(CharacterEvent event) {
+		if (openKeyHeld) return true;
 		return view.charTyped(event.codepoint()) || super.charTyped(event);
 	}
 

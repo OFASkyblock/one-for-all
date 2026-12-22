@@ -3,6 +3,7 @@ package settingshub.platform;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.net.URI;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -16,9 +17,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 public final class Platform {
 	private Platform() {}
 
-	/** The hub's own keybind, Right Shift unless the player changes it. */
+	/** The hub's own keybind, ] unless the player changes it. (Right Shift is Odin's.) */
 	public static KeyMapping openKey(String name, KeyMapping.Category category) {
-		return new KeyMapping(name, InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, category);
+		return new KeyMapping(name, InputConstants.Type.KEYBOARD, InputConstants.KEY_RBRACKET, category);
 	}
 
 	public static int key(KeyEvent event) {
@@ -51,6 +52,15 @@ public final class Platform {
 	/** A readable name for a key code as this version's mods store it. */
 	public static String keyName(int code) {
 		return InputConstants.Type.KEYBOARD.getOrCreate(code).getDisplayName().getString();
+	}
+
+	/** Lets the screen receive typed characters. 26.3 only sends them while something has asked for them. */
+	public static void startTyping(Screen screen) {
+		Minecraft.getInstance().textInputManager().startTextInput(screen);
+	}
+
+	public static void stopTyping(Screen screen) {
+		Minecraft.getInstance().textInputManager().stopTextInput(screen);
 	}
 
 	/** Asks before opening the link, then goes back to the screen. */

@@ -46,7 +46,10 @@ public final class SettingsHubClient implements ClientModInitializer {
 				client.gui.setScreen(new HubScreen(client.gui.screen(), query));
 			}
 			while (openKey.consumeClick()) {
-				if (client.gui.screen() == null) client.gui.setScreen(new HubScreen(null, ""));
+				if (client.gui.screen() != null) continue;
+				HubScreen hub = new HubScreen(null, "");
+				hub.openedByKey(openKey.isDown());
+				client.gui.setScreen(hub);
 			}
 		});
 
@@ -100,6 +103,6 @@ public final class SettingsHubClient implements ClientModInitializer {
 			}
 		});
 
-		Hub.LOG.info("[One For All] ready: /oneforall, /ofa or Right Shift");
+		Hub.LOG.info("[One For All] ready: /oneforall, /ofa or the ] key");
 	}
 }
