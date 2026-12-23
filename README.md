@@ -6,7 +6,7 @@ One menu for the settings of all your Hypixel SkyBlock mods.
 
 [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20One%20For%20All-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ofaskyblock)
 
-One For All is a client-side Fabric mod for **Minecraft 26.2 and 26.3**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch, and its extra options sit on its own page.
+One For All is a client-side Fabric mod for **Minecraft 26.2 and 26.3**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch. If it has more options, they pop out on their own little floating island next to the menu.
 
 Open it with the **]** key (you can change it in Controls), `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
 
@@ -27,12 +27,17 @@ Other mods that use YACL or ResourcefulConfig usually show up too. You don't nee
 
 ## The menu
 
-- **Search** across every mod at once.
-- **One switch per feature.** If two mods do the same thing (Croesus helpers, waypoints, timers), they share one card and you pick which mod runs it. The other one gets switched off.
+- **Islands.** Click a card with a small island button in its corner and its options pop out beside the menu. Drag an island by its top to move it, open as many as you like, and close them with the X, Esc or "Close all". They stay open while you look through other categories.
+- **Search** across every mod at once. Just start typing.
+- **One switch per feature.** If two mods do the same thing (Croesus helpers, waypoints, timers), they share one card, and its island asks which mod should run it. The other one gets switched off.
 - **Sorted by what it's for**, in 19 categories, not by mod.
 - **Opens the mod's own menu** for anything One For All can't edit itself (colours, keybinds, HUD positions), then brings you back to where you were.
 
-![A feature with all its options](preview/2-feature-page.png)
+- **More** (top right) has the rest: showing only one mod's features, the list of changes, backups, changing the menu's key and the donate link.
+
+![A feature's options on its own island](preview/2-island.png)
+
+![Two mods have the same feature, so the island asks which one to use](preview/3-pick-a-mod.png)
 
 ## One For All's own features
 
@@ -65,20 +70,20 @@ Set a goal like "100k Mithril" and the tracker shows a progress bar, how much is
 
 ### Favourites and categories
 
-- **Favourites**: star any feature (hover a card, or right-click it) and it shows under Favourites at the top of the sidebar.
-- **Move features** to another category if you think they're in the wrong place. Moves are saved, and "Put back" undoes one.
+- **Favourites**: star any feature (click the star on its card, or right-click it) and it shows under Favourites at the top of the sidebar.
+- **Move features** to another category (right-click a card) if you think they're in the wrong place. Moves are saved, and "Put back" undoes one.
 
 ### Undo
 
-Every change you make in the menu this session goes in the Undo list, newest first, with what it was before and after. Undo one, the last one, or all of them. **Ctrl+Z** undoes the last change.
+The **Undo** button or **Ctrl+Z** undoes your last change. More > Changes lists everything you changed this session, newest first, with what it was before and after, and you can undo any one of them or all of them.
 
 ### Conflict warnings
 
-If the same feature is switched on in two mods at once (say Croesus in both Skyblocker and Odin), its card gets a red outline and the header shows how many conflicts you have. Clicking the switch asks which mod should keep it.
+If the same feature is switched on in two mods at once (say Croesus in both Skyblocker and Odin), its card gets a red outline and a Conflicts list shows up at the top of the sidebar. Open the card's island and pick which mod should keep it.
 
 ### Config backups
 
-One For All backs up your SkyBlock mods' settings files once each game and keeps the last 5. You can also click "Back up now" in the Backups popup. A restore happens the **next time the game starts**, before any mod loads its settings, because mods would just write their old settings back over a restore made while the game is running. Your current files are backed up first, in case you change your mind.
+One For All backs up your SkyBlock mods' settings files once each game and keeps the last 5. You can also click "Back up now" under More > Backups. A restore happens the **next time the game starts**, before any mod loads its settings, because mods would just write their old settings back over a restore made while the game is running. Your current files are backed up first, in case you change your mind.
 
 ## Commands
 
@@ -98,11 +103,13 @@ Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapi
 
 ## Status
 
-Tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
+The floating island menu is new in 1.1.0. It's been through automated tests in the game on 26.2 and 26.3 with the real mods installed, but not a real session on Hypixel yet.
+
+Everything before that was tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
 
 Some things to know:
 
-- **Mod updates can break a tab.** SBO, Odin and Butcher don't have a config API, so One For All reads them through their internals. If one of them changes how it stores settings, its tab turns red until One For All is updated. The rest of the menu keeps working. Hover the red tab, or look for `[One For All]` lines in `logs/latest.log`, to see why.
+- **Mod updates can break a mod's settings here.** SBO, Odin and Butcher don't have a config API, so One For All reads them through their internals. If one of them changes how it stores settings, its settings go missing until One For All is updated. The rest of the menu keeps working. More > Mods shows it in red with the reason, or look for `[One For All]` lines in `logs/latest.log`, to see why.
 - **It writes to other mods' config files.** That's the point, but it's also why the backups exist.
 - **Minecraft 26.2 and 26.3**, with a separate download for each. The version is in the file name. On 26.3 you can only use the SkyBlock mods that have been updated to it themselves.
 
@@ -121,7 +128,7 @@ Open an [issue](../../issues) and include:
 - what you did and what happened,
 - the `[One For All]` lines from `logs/latest.log`, if there are any.
 
-Please don't report One For All problems to the developers of the mods it reads. This is an unofficial mod, not made by or affiliated with any of them. The menu's look was inspired by Butcher's.
+Please don't report One For All problems to the developers of the mods it reads. This is an unofficial mod, not made by or affiliated with any of them.
 
 ## Disclaimer
 This mod is fully made by AI, specifically Claude. I know that many people don't like the use of AI, however I do not know Java and I do not know how to make these mods, and I do not have the time to learn to do so. This was supposed to be a mod I kept to myself, but I thought I might as well release it cuz why not. 

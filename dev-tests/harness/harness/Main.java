@@ -237,6 +237,12 @@ public final class Main {
     System.out.println("  'waypoints' -> " + hits.stream().map(s -> s.mod.name + ":" + s.name).toList());
     check(hits.size() == 2, "finds the SkyHanni and SBO waypoint settings");
 
+    { // A page that starts with its own switch (SkyHanni's Tunnel Maps) is one feature, not a card called "Enable" and loose ones
+      ModEntry m = new ModEntry("skyhanni", "SkyHanni"); boolean[] v = new boolean[4]; String[] n = {"Enable", "Auto Commission", "Compact Gemstone", "Fetchur Solver"};
+      for (int k = 0; k < 4; k++) { int j = k; Setting t = Setting.toggle(m, n[k], "", "", () -> v[j], b -> v[j] = b); t.primary = k == 0 || k == 3; m.settings.add(t.place(k == 3 ? java.util.List.of("Mining", "Dwarven") : java.util.List.of("Mining", "Tunnel Maps"), java.util.List.of())); }
+      java.util.List<Impl> built = Featurizer.build(m);
+      check(built.size() == 2 && built.get(0).title.equals("Tunnel Maps") && built.get(0).options.size() == 2 && built.get(1).title.equals("Fetchur Solver"), "a page with its own switch is one feature: " + built);
+    }
     System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
     System.exit(failures == 0 ? 0 : 1);
   }

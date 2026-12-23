@@ -17,6 +17,7 @@ import java.util.Set;
  * <li>an explicit parent from the adapter (SBO says which setting each one depends on);</li>
  * <li>a group of options (a SkyHanni accordion, a YACL group, an Odin module) that has a main
  *     switch: named "Enabled", named after the group, or the only switch the mod marked as one;</li>
+ * <li>a page of the mod's menu that starts with such a switch;</li>
  * <li>otherwise every switch stands on its own, and a non-switch setting right after a switch with
  *     a word in common is taken as its option.</li>
  * </ul>
@@ -104,25 +105,24 @@ public final class Featurizer {
 	private static void process(ModEntry mod, Node node, String parentTitle, boolean marksPrimaries,
 								List<Impl> out, Map<Setting, Impl> owner) {
 		String title = node.isGroup ? groupTitle(node.name, parentTitle) : null;
-		if (node.isGroup) {
-			Setting master = master(node, marksPrimaries);
-			if (master != null) {
-				Impl impl = new Impl(mod, title, master, null, node.category, node.group);
-				List<Setting> all = new ArrayList<>();
-				node.collect(all);
-				for (Setting s : all) {
-					if (s == master) continue;
-					impl.options.add(s);
-					// Options in a nested group are shown under that group's name
-					if (s.group.size() > node.group.size()) {
-						impl.sections.put(s, String.join(" > ", s.group.subList(node.group.size(), s.group.size())));
-					}
+		Setting master = node.isGroup ? master(node, marksPrimaries) : pageMaster(node, marksPrimaries);
+		if (master != null) {
+			if (!node.isGroup) title = node.name;
+			Impl impl = new Impl(mod, title, master, null, node.category, node.group);
+			List<Setting> all = new ArrayList<>();
+			node.collect(all);
+			for (Setting s : all) {
+				if (s == master) continue;
+				impl.options.add(s);
+				// Options in a nested group are shown under that group's name
+				if (s.group.size() > node.group.size()) {
+					impl.sections.put(s, String.join(" > ", s.group.subList(node.group.size(), s.group.size())));
 				}
-				if (impl.description.isEmpty()) impl.description = firstDescription(all);
-				out.add(impl);
-				for (Setting s : all) owner.put(s, impl);
-				return;
 			}
+			if (impl.description.isEmpty()) impl.description = firstDescription(all);
+			out.add(impl);
+			for (Setting s : all) owner.put(s, impl);
+			return;
 		}
 		loose(mod, node, title, marksPrimaries, out, owner);
 		for (Node child : node.children.values()) {
@@ -158,6 +158,17 @@ public final class Featurizer {
 
 	private static Impl alone(ModEntry mod, Setting s, String context) {
 		return new Impl(mod, title(s, context), null, s, s.category, s.group);
+	}
+
+	/**
+	 * A whole page of the mod's menu can be one feature: SkyHanni's Tunnel Maps page starts with
+	 * "Enable" and the rest of it is options. Null when the page doesn't start with such a switch.
+	 */
+	private static Setting pageMaster(Node node, boolean marksPrimaries) {
+		if (node.name.isEmpty() || node.direct.isEmpty()) return null;
+		Setting first = node.direct.get(0);
+		if (first.kind != Setting.Kind.TOGGLE || (marksPrimaries && !first.primary)) return null;
+		return isMasterName(first.name, node.name) ? first : null;
 	}
 
 	/** The group's main switch, or null if it has none. */

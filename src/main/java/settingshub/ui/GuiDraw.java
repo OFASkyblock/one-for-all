@@ -18,6 +18,8 @@ import net.minecraft.world.item.Items;
 public final class GuiDraw implements Draw {
 	private static final Map<String, ItemStack> ITEMS = new HashMap<>();
 
+	private static final Identifier LOGO = Identifier.fromNamespaceAndPath("oneforall", "icon.png");
+
 	private final Font font;
 	private GuiGraphicsExtractor g;
 
@@ -60,6 +62,29 @@ public final class GuiDraw implements Draw {
 	public void item(String id, int x, int y) {
 		ItemStack stack = ITEMS.computeIfAbsent(id, GuiDraw::lookup);
 		if (!stack.isEmpty()) g.item(stack, x, y);
+	}
+
+	@Override
+	public void item(String id, int x, int y, int size) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(size / 16f, size / 16f);
+		item(id, 0, 0);
+		g.pose().popMatrix();
+	}
+
+	@Override
+	public void title(String s, int x, int y, int argb) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(2f, 2f);
+		text(s, 0, 0, argb, false, true);
+		g.pose().popMatrix();
+	}
+
+	@Override
+	public void logo(int x, int y, int size) {
+		g.blit(LOGO, x, y, x + size, y + size, 0f, 1f, 0f, 1f);
 	}
 
 	private static ItemStack lookup(String id) {

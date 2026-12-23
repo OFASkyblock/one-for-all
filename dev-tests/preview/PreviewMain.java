@@ -87,7 +87,7 @@ public final class PreviewMain {
 		butcher(butcher, "Diana - The Chopping Block", "All twelve creatures, each with its own animation", true);
 		butcher(butcher, "Floor VII - Necron's Chest", "The Handle, the scrolls, the Dark Claymore, the Necron Dye", true);
 
-		Library lib = Library.build(List.of(butcher, odin, sbo, skyblocker, skyhanni));
+		Library lib = Library.build(List.of(butcher, odin, sbo, skyblocker, skyhanni, settingshub.tracker.OwnSettings.entry("oneforall")));
 		System.out.println(lib.features.size() + " features");
 		for (Topic t : Topics.ALL) System.out.println("  " + t.name + ": " + lib.count(t, null, null));
 		long merged = lib.features.stream().filter(Feature::merged).count();
@@ -97,37 +97,39 @@ public final class PreviewMain {
 		HubView view = new HubView(new HubView.Host() {
 			public Library library() { return lib; }
 			public void openInMod(Impl impl) {}
-			public String version() { return "0.2.0"; }
+			public String version() { return args.length > 3 ? args[3] : "1.1.0"; }
 		});
 
 		int w = 640, h = 360;
 		Feature powder = find(lib, "Powder Tracker");
 		Feature metal = find(lib, "Metal Detector Solver");
+		Feature chests = find(lib, "Powder Chest Timer");
+		Feature damage = find(lib, "Damage Indicator");
 
+		// ---- the pictures in the README ----
 		view.select(Topics.MINING, null);
 		shot(jar, view, w, h, -50, -50, new File(outDir, "1-mining.png"));
 
-		view.select(Topics.MINING, null);
+		view.open(chests);
+		shot(jar, view, w, h, 520, 150, new File(outDir, "2-island.png"));
+		view.closeIslands();
+
 		view.open(powder);
-		shot(jar, view, w, h, -50, -50, new File(outDir, "2-feature-page.png"));
+		shot(jar, view, w, h, -50, -50, new File(outDir, "3-pick-a-mod.png"));
+		view.closeIslands();
 
-		view.select(Topics.MINING, null);
-		view.choose(metal);
-		shot(jar, view, w, h, 330, 205, new File(outDir, "3-pick-a-mod.png"));
-		view.escape();
+		view.select(Topics.COMBAT, null);
+		view.open(damage);
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-one-of-two.png"));
+		view.open(find(lib, "Cold Overlay"));
+		shot(jar, view, w, h, -50, -50, new File(outDir, "4-two-islands.png"));
+		view.closeIslands();
 
-		view.select(Topics.DUNGEONS, null);
-		shot(jar, view, w, h, 300, 170, new File(outDir, "4-dungeons.png"));
-
-		view.select(Topics.DIANA, null);
 		view.setSearch("waypoint");
 		shot(jar, view, w, h, -50, -50, new File(outDir, "5-search.png"));
 		view.setSearch("");
 
-		view.select(Topics.MINING, null);
-		shot(jar, view, 480, 270, -50, -50, new File(outDir, "check-small.png"));
-
-		// ---- 0.4.0: favourites, conflicts, menu, move, changes, backups ----
+		// ---- everything else, at the sizes people really have ----
 		Path cfg = Files.createTempDirectory("ofa-cfg");
 		Files.createDirectories(cfg.resolve("skyhanni"));
 		Files.writeString(cfg.resolve("skyhanni/config.json"), "{}");
@@ -141,47 +143,42 @@ public final class PreviewMain {
 		powder.toggle();
 		for (Feature f : lib.features) if (f.single() != null && f.single().kind == Setting.Kind.SLIDER) { f.single().setNumber(f.single().max); break; }
 
-		view.select(Topics.MINING, null);
-		shot(jar, view, w, h, 400, 120, new File(outDir, "6-conflict-and-star.png"));
-		set(view, "special", enumValue(view, "FAVOURITES"));
-		shot(jar, view, w, h, -50, -50, new File(outDir, "7-favourites.png"));
-		view.select(Topics.MINING, null);
-		set(view, "menuFor", metal);
-		set(view, "menuX", 300);
-		set(view, "menuY", 130);
-		shot(jar, view, w, h, 320, 160, new File(outDir, "8-right-click.png"));
+		int[][] sizes = {{640, 360}, {480, 270}, {427, 240}, {960, 540}, {320, 240}};
+		for (int[] size : sizes) {
+			int sw = size[0], sh = size[1];
+			String at = "-" + sw + "x" + sh + ".png";
+			view.select(Topics.MINING, null);
+			shot(jar, view, sw, sh, sw / 2 + 40, sh / 2, new File(outDir, "check-window" + at));
+			view.open(chests);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "check-island" + at));
+			view.open(metal);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "check-islands" + at));
+			view.closeIslands();
+			view.select(HubView.Special.FAVOURITES);
+			view.show(HubView.Popup.MORE);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "check-more" + at));
+			view.escape();
+			for (HubView.Popup popup : new HubView.Popup[] {HubView.Popup.MODS, HubView.Popup.CHANGES, HubView.Popup.BACKUPS}) {
+				view.show(popup);
+				shot(jar, view, sw, sh, -50, -50, new File(outDir, "check-" + popup.name().toLowerCase() + at));
+				view.escape();
+			}
+			view.move(metal);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "check-move" + at));
+			view.escape();
+		}
+		view.select(HubView.Special.CONFLICTS);
+		view.menu(metal, 300, 130);
+		shot(jar, view, w, h, 320, 160, new File(outDir, "check-right-click.png"));
 		view.escape();
-		set(view, "moving", metal);
-		set(view, "moveTopic", Topics.MINING);
-		shot(jar, view, w, h, 420, 150, new File(outDir, "9-move.png"));
-		view.escape();
-		set(view, "showChanges", true);
-		shot(jar, view, w, h, -50, -50, new File(outDir, "10-changes.png"));
-		view.escape();
-		set(view, "showBackups", true);
-		shot(jar, view, w, h, -50, -50, new File(outDir, "11-backups.png"));
-		view.escape();
-		set(view, "showBackups", true);
-		shot(jar, view, 427, 240, -50, -50, new File(outDir, "check-small-backups.png"));
-		view.escape();
-		set(view, "moving", metal);
-		set(view, "moveTopic", Topics.MINING);
-		shot(jar, view, 427, 240, -50, -50, new File(outDir, "check-small-move.png"));
-		view.escape();
-		view.select(Topics.MINING, null);
-		shot(jar, view, 427, 240, -50, -50, new File(outDir, "check-small-header.png"));
-	}
-
-	static void set(Object o, String field, Object value) throws Exception {
-		java.lang.reflect.Field f = o.getClass().getDeclaredField(field);
-		f.setAccessible(true);
-		f.set(o, value);
-	}
-
-	@SuppressWarnings({"unchecked", "rawtypes"})
-	static Object enumValue(Object view, String name) throws Exception {
-		Class c = view.getClass().getDeclaredField("special").getType();
-		return Enum.valueOf(c, name);
+		view.select(Topics.INTERFACE, null);
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-interface.png"));
+		view.select(Topics.WORLD, null);
+		view.filter(odin);
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-one-mod.png"));
+		view.filter(null);
+		view.select(Topics.DUNGEONS, null);
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-dungeons.png"));
 	}
 
 	static Feature find(Library lib, String title) {

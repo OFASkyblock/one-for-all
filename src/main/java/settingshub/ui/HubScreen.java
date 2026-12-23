@@ -6,6 +6,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -102,6 +103,11 @@ public final class HubScreen extends Screen implements HubView.Host {
 	}
 
 	@Override
+	public void openKeyBinds() {
+		if (minecraft != null) minecraft.gui.setScreen(new KeyBindsScreen(this, minecraft.options));
+	}
+
+	@Override
 	public String version() {
 		if (version == null) {
 			version = FabricLoader.getInstance().getModContainer(Hub.MOD_ID)
@@ -184,7 +190,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 	public boolean keyPressed(KeyEvent event) {
 		int key = Platform.key(event);
 		if (key == 256) {
-			// Esc backs out one level (edit, popup, search, feature page) before it closes the hub
+			// Esc backs out one level (edit, popup, search, island) before it closes the hub
 			if (!view.escape()) onClose();
 			return true;
 		}

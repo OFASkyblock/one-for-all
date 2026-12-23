@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0
+
+**A new menu.** Categories are down the left with their own colours, features are cards with a switch, and that's most of what you see.
+
+- **Options pop out as floating islands.** Click a card that has more options and they open on their own island beside the menu. Drag islands around by the top, open several at once, and close them with the X, Esc or "Close all". They stay open when you switch category.
+- If two mods have the same feature, its island asks which one should run it.
+- Conflicts have their own list at the top of the sidebar when there are any.
+- **Undo** in the top bar undoes your last change. The full list of changes, Backups and Donate moved under **More**.
+- The mod tabs are gone. To see only one mod's features, use More > Mods.
+- More > Change key takes you to the key binds.
+
+**No more cards that are just called "Enabled".** Some SkyHanni pages (Tunnel Maps, Compact Tab List, Damage Indicator, Custom Wardrobe and a few others) used to be split into a card called "Enable" or "Enabled" plus a pile of loose options. Each is one card with the right name now. If you had starred or moved one of those old cards, you'll have to do it again. Your other favourites and moves stay.
+
 ## 1.0.5
 
 **Fixed: the Mining Tracker counted ores twice if you use a Personal Compactor.** Since Hypixel's compactor rework, compactors work inside your sacks. The tracker counted the ore when you mined it and then again as an enchanted item when it was compacted, so numbers came out around twice too high. Switching a compactor on for ores you already had counted those as well.

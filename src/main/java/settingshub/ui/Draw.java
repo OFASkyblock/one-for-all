@@ -22,6 +22,15 @@ public interface Draw {
 	/** A vanilla item's 16 x 16 icon, by registry path ("diamond_pickaxe"). */
 	void item(String id, int x, int y);
 
+	/** The same icon blown up to {@code size} pixels, kept blocky. */
+	void item(String id, int x, int y, int size);
+
+	/** One line of shadowed text at twice the normal size. It's 2 x {@link #width} wide. */
+	void title(String s, int x, int y, int argb);
+
+	/** One For All's logo, {@code size} pixels square. */
+	void logo(int x, int y, int size);
+
 	/** Clips everything until {@link #endClip()} to the rectangle. Calls don't nest. */
 	void clip(int x0, int y0, int x1, int y1);
 

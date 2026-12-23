@@ -38,6 +38,7 @@ jobs:
           java -cp . harness.Main
           java -cp . harness.YaclTest
           java -cp . harness.TrackerTest
+          java -cp . harness.ViewTest
 
       - name: Build for every Minecraft version
         run: |

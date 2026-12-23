@@ -14,6 +14,16 @@ import settingshub.ui.Draw;
 
 /** Draws the hub into an image with Minecraft's own font sheet and item textures, read from the game jar. */
 final class PreviewDraw implements Draw {
+	private static final BufferedImage LOGO;
+
+	static {
+		try {
+			LOGO = ImageIO.read(PreviewDraw.class.getResource("/assets/oneforall/icon.png"));
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+	}
+
 	final BufferedImage image;
 	final Graphics2D g;
 	final int scale;
@@ -130,7 +140,27 @@ final class PreviewDraw implements Draw {
 	}
 
 	@Override
+	public void title(String s, int x, int y, int argb) {
+		java.awt.geom.AffineTransform before = g.getTransform();
+		g.translate(x * scale, y * scale);
+		g.scale(2, 2);
+		text(s, 0, 0, argb, false, true);
+		g.setTransform(before);
+	}
+
+	@Override
+	public void logo(int x, int y, int size) {
+		g.setComposite(AlphaComposite.SrcOver);
+		g.drawImage(LOGO, x * scale, y * scale, size * scale, size * scale, null);
+	}
+
+	@Override
 	public void item(String id, int x, int y) {
+		item(id, x, y, 16);
+	}
+
+	@Override
+	public void item(String id, int x, int y, int size) {
 		BufferedImage icon = items.computeIfAbsent(id, key -> {
 			for (String path : new String[] {"assets/minecraft/textures/item/" + key + ".png",
 					"assets/minecraft/textures/item/" + key + "_00.png", "assets/minecraft/textures/block/" + key + ".png"}) {
@@ -143,11 +173,11 @@ final class PreviewDraw implements Draw {
 			return null;
 		});
 		if (icon == null) {
-			fill(x + 2, y + 2, x + 14, y + 14, 0xFF8A2BE2);
+			fill(x + 2, y + 2, x + size - 2, y + size - 2, 0xFF8A2BE2);
 			return;
 		}
 		g.setComposite(AlphaComposite.SrcOver);
-		g.drawImage(icon, x * scale, y * scale, 16 * scale, 16 * scale, null);
+		g.drawImage(icon, x * scale, y * scale, size * scale, size * scale, null);
 	}
 
 	@Override

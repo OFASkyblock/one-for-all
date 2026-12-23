@@ -1,11 +1,11 @@
 package settingshub.ui;
 
+import static settingshub.ui.Pixels.*;
+
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import settingshub.core.Backups;
 import settingshub.core.Feature;
@@ -22,10 +22,10 @@ import settingshub.core.Topics;
 /**
  * The whole hub screen, drawn through {@link Draw} so it has no Minecraft in it.
  *
- * Layout: a window with the title and search box on top, one tab per mod under it, the category
- * tree on the left (each category opens into its subcategories) and the features on the right.
- * Each feature is one card with one switch. Cards with more options open a page with them; a
- * feature several mods have asks which mod should run it when it's switched on.
+ * Layout: a window with the categories on the left, and on the right a banner in the category's
+ * colours, a tab per subcategory and the features as cards with one switch each. A feature with
+ * more to set, or that several mods have, pops out as its own floating island beside the window.
+ * Islands can be dragged around, several can be open, and they stay open while you look elsewhere.
  *
  * Drawing is immediate: every frame lays out and draws everything and records where each
  * clickable thing ended up, and clicks are matched against what was drawn last frame.
@@ -42,18 +42,28 @@ public final class HubView {
 
 		/** Opens a web page, after the game's usual "open this link?" prompt. */
 		default void openLink(String url) {}
+
+		/** Opens the game's key bind settings. */
+		default void openKeyBinds() {}
 	}
 
+	/** The lists at the top of the sidebar that aren't one of the {@link Topics}. */
+	public enum Special { OWN, FAVOURITES, CONFLICTS }
+
+	/** What can be open on top of everything. */
+	public enum Popup { MORE, MENU, MOVE, CHANGES, BACKUPS, MODS }
+
 	// ---- colours ---------------------------------------------------------------------------
-	static final int GOLD = 0xFFE8B04A, GOLD_BRIGHT = 0xFFFFD98A;
-	static final int TEXT = 0xFFECEFF2, DIM = 0xFF9AA3AD, FAINT = 0xFF646C76, RED = 0xFFE0503A;
-	static final int PANEL_TOP = 0xF41B1F26, PANEL_BOTTOM = 0xF40A0C10;
-	static final int KOFI = 0xFFFF5E5B;
-	static final int SWITCH_OFF = 0xFF3A414A, TRACK = 0xFF2A3038;
+	static final int GOLD = 0xFFF0B03C, GOLD_BRIGHT = 0xFFFFE09A;
+	static final int TEXT = 0xFFE6E6EE, DIM = 0xFFB4B4C4, FAINT = 0xFF7C7A8C, RED = 0xFFE05A50;
+	private static final int WINDOW = 0xFF16161D, SIDEBAR = 0xFF101016, CARD = 0xFF20202A, INSET = 0xFF15151D, ISLAND = 0xFF1D1D27;
+	private static final int BUTTON = 0xFF2F2F3B, GLASS = 0xD20C0C12;
+	private static final int[] RAINBOW = {0xFFFF6B6B, 0xFFFF9A4D, 0xFFFFD24D, 0xFFC9EE55, 0xFF6FE07A, 0xFF4FE0C0,
+			0xFF55C8FF, 0xFF7F9CFF, 0xFFB283FF, 0xFFE878F0, 0xFFFF78B4};
 
 	// ---- sizes -----------------------------------------------------------------------------
-	private static final int HEADER_H = 22, TABS_H = 18, FOOTER_H = 15, SIDE_W = 132, GAP = 5;
-	private static final int CARD_H = 30, CONTROL_W = 92;
+	private static final int ISLAND_W = 208, ISLAND_HEAD = 32, SIDE_ROW = 21, PAD = 8, GAP = 6;
+	private static final int OFF = -10000;
 
 	private final Host host;
 
@@ -61,20 +71,18 @@ public final class HubView {
 	private ModEntry modFilter;
 	private Topic topic;
 	private Topic.Sub sub;
-	private final Set<Topic> expanded = new HashSet<>();
-	private final Set<Topic.Sub> collapsed = new HashSet<>();
-	private Feature opened;
-	private Impl openedImpl;
-	private Feature choosing;
-	private enum Special { FAVOURITES, CONFLICTS }
 	private Special special;
+	private final List<Island> islands = new ArrayList<>();
+	private Island grabbed;
+	private double grabX, grabY;
+	private Popup popup;
 	private Feature menuFor;
 	private int menuX, menuY;
 	private Feature moving;
 	private Topic moveTopic;
 	private double moveScroll, moveSubScroll;
 	private int moveSplitX, moveViewH;
-	private boolean showChanges, showBackups, confirmUndoAll;
+	private boolean confirmUndoAll;
 	private String confirmRestore;
 	private double popupScroll;
 	private int popupContentH, popupViewH;
@@ -89,22 +97,51 @@ public final class HubView {
 	private final TextField editField = new TextField(256);
 	private Setting dragging;
 	private int dragX0, dragW;
-	private double scroll, sideScroll;
-	private boolean revealTopic, sideScrolls;
-	private int contentHeight, sideHeight;
+	private double scroll, sideScroll, tabScroll;
+	private boolean revealTopic, revealTab;
+	private Feature reveal;
+	private int lastCols, lastStep = 1;
 	private final Map<String, Float> anim = new HashMap<>();
 
 	// ---- per-frame layout --------------------------------------------------------------------
-	private int wx, wy, ww, wh;
-	private int sideX, sideY, sideH, contX, contY, contW, contH, listY, listH;
+	private int sw, sh, wx, wy, ww, wh;
+	private boolean compact;
+	private int sideW, sideTop, sideH, contX, contW, tabsY, tabsH, listY, listH, contentHeight;
+	/** The mouse as the part being drawn sees it: far away while something else is on top. */
+	private int mx, my;
 	private final List<Hit> hits = new ArrayList<>();
 	private final List<Hit> lastHits = new ArrayList<>();
 	private int clipX0 = Integer.MIN_VALUE, clipY0 = Integer.MIN_VALUE, clipX1 = Integer.MAX_VALUE, clipY1 = Integer.MAX_VALUE;
 	private int layer;
+	private Island owner;
 	private List<String> tooltip;
 
 	public HubView(Host host) {
 		this.host = host;
+	}
+
+	/** A feature's options, floating beside the window. */
+	private static final class Island {
+		Feature feature;
+		int x, y;
+		/** Height without the rocks under it, as last drawn. */
+		int h;
+		double scroll;
+		int listY, listH, contentH;
+		/** Rises into place when it opens. */
+		float drop = 14;
+		/** The option last under the mouse, explained at the bottom. */
+		Setting hot;
+
+		Island(Feature feature) {
+			this.feature = feature;
+		}
+
+		boolean placed;
+
+		boolean contains(double px, double py) {
+			return px >= x && px < x + ISLAND_W && py >= y && py < y + h;
+		}
 	}
 
 	// ==========================================================================================
@@ -117,32 +154,72 @@ public final class HubView {
 
 	/** Shows a topic (and optionally one of its subcategories), as clicking it in the sidebar does. */
 	public void select(Topic topic, Topic.Sub sub) {
-		if (this.topic != topic) {
-			expanded.clear();
+		if (this.topic != topic || special != null) {
 			revealTopic = true;
+			tabScroll = 0;
 		}
 		this.topic = topic;
 		this.sub = sub;
 		special = null;
-		expanded.add(topic);
-		opened = null;
+		revealTab = true;
+		leaveSearch();
+	}
+
+	public void select(Special which) {
+		special = which;
+		sub = null;
+		revealTopic = true;
+		tabScroll = 0;
+		leaveSearch();
+	}
+
+	private void leaveSearch() {
 		scroll = 0;
 		search.clear();
+		searchFocused = false;
 	}
 
+	/** Shows only this mod's features, or every mod's with null. */
 	public void filter(ModEntry mod) {
 		modFilter = mod;
+		sub = null;
 		scroll = 0;
 	}
 
+	/** Pops the feature out as an island, or brings its island to the front. */
 	public void open(Feature feature) {
-		opened = feature;
-		openedImpl = feature.main();
-		scroll = 0;
+		for (Island island : islands) {
+			if (island.feature != feature) continue;
+			raise(island);
+			return;
+		}
+		islands.add(new Island(feature));
+		reveal = feature;
 	}
 
-	public void choose(Feature feature) {
-		choosing = feature;
+	public boolean isOpen(Feature feature) {
+		for (Island island : islands) if (island.feature == feature) return true;
+		return false;
+	}
+
+	public void close(Feature feature) {
+		islands.removeIf(island -> island.feature == feature);
+		dropEdit();
+	}
+
+	public void closeIslands() {
+		islands.clear();
+		dropEdit();
+	}
+
+	private void dropEdit() {
+		commitEdit();
+		grabbed = null;
+	}
+
+	private void raise(Island island) {
+		if (islands.isEmpty() || islands.get(islands.size() - 1) == island) return;
+		if (islands.remove(island)) islands.add(island);
 	}
 
 	public void setSearch(String text) {
@@ -150,63 +227,78 @@ public final class HubView {
 		scroll = 0;
 	}
 
-	/**
-	 * Call after the library was rebuilt (coming back from a mod's own menu): finds the same mod
-	 * filter and open feature again in the new one, so the view stays where it was.
-	 */
-	public void libraryChanged() {
-		choosing = null;
+	/** Opens one of the popups that don't belong to a feature. */
+	public void show(Popup which) {
+		closePopups();
+		popup = which;
+		popupScroll = 0;
+		if (which == Popup.BACKUPS) refreshBackups();
+	}
+
+	/** The right-click menu of a feature. */
+	public void menu(Feature feature, int x, int y) {
+		closePopups();
+		popup = Popup.MENU;
+		menuFor = feature;
+		menuX = x;
+		menuY = y;
+	}
+
+	/** The picker for which category a feature belongs in. */
+	public void move(Feature feature) {
+		closePopups();
+		popup = Popup.MOVE;
+		moving = feature;
+		moveTopic = feature.place.topic();
+		moveScroll = 0;
+		moveSubScroll = 0;
+	}
+
+	private void closePopups() {
+		popup = null;
 		menuFor = null;
 		moving = null;
+		confirmRestore = null;
+		confirmUndoAll = false;
+	}
+
+	/**
+	 * Call after the library was rebuilt (coming back from a mod's own menu): finds the same mod
+	 * filter and open islands again in the new one, so the view stays where it was.
+	 */
+	public void libraryChanged() {
+		closePopups();
 		editing = null;
 		dragging = null;
+		grabbed = null;
+		reveal = null;
 		if (modFilter != null) {
 			String id = modFilter.id;
 			modFilter = null;
 			for (ModEntry mod : lib().mods) if (mod.id.equals(id)) modFilter = mod;
 		}
-		if (opened != null) {
-			String title = opened.title;
-			String implMod = openedImpl == null ? null : openedImpl.mod.id;
-			opened = null;
-			openedImpl = null;
+		islands.removeIf(island -> {
+			island.hot = null;
+			Feature old = island.feature;
 			for (Feature f : lib().features) {
-				if (!f.title.equals(title)) continue;
-				opened = f;
-				openedImpl = f.main();
-				for (Impl impl : f.impls) if (impl.mod.id.equals(implMod)) openedImpl = impl;
-				break;
+				if (!f.title.equals(old.title) || !shares(f, old)) continue;
+				island.feature = f;
+				return false;
 			}
-		}
+			return true;
+		});
 	}
 
-	private boolean popupOpen() {
-		return choosing != null || menuFor != null || moving != null || showChanges || showBackups;
+	/** Whether two features from different libraries hold the same mod's version of something. */
+	private static boolean shares(Feature a, Feature b) {
+		for (Impl x : a.impls) for (Impl y : b.impls) if (Prefs.key(x).equals(Prefs.key(y))) return true;
+		return false;
 	}
 
-	private void closePopups() {
-		choosing = null;
-		menuFor = null;
-		moving = null;
-		showChanges = false;
-		showBackups = false;
-		confirmRestore = null;
-		confirmUndoAll = false;
-	}
-
-	/** A short message in the footer for a few seconds. */
+	/** A short message at the bottom of the window for a few seconds. */
 	private void say(String text) {
 		notice = text;
-		noticeUntil = System.currentTimeMillis() + 5000;
-	}
-
-	private void showSpecial(Special which) {
-		closePopups();
-		special = which;
-		opened = null;
-		scroll = 0;
-		search.clear();
-		searchFocused = false;
+		noticeUntil = System.currentTimeMillis() + 4000;
 	}
 
 	private boolean searching() {
@@ -214,809 +306,933 @@ public final class HubView {
 	}
 
 	private void ensureTopic() {
+		if (special == Special.CONFLICTS && lib().conflicts(modFilter).isEmpty()) special = null;
+		if (special == Special.OWN && own().isEmpty()) special = null;
 		if (topic != null && lib().count(topic, null, modFilter) > 0) return;
-		for (Topic t : Topics.ALL) {
-			if (lib().count(t, null, modFilter) > 0) {
-				topic = t;
-				sub = null;
-				expanded.add(t);
-				return;
-			}
+		sub = null;
+		for (Topic t : Theme.ORDER) {
+			if (lib().count(t, null, modFilter) == 0) continue;
+			topic = t;
+			return;
 		}
-		topic = Topics.ALL.get(0);
+		topic = Theme.ORDER.get(0);
+	}
+
+	/** One For All's own features. */
+	private List<Feature> own() {
+		List<Feature> out = new ArrayList<>();
+		for (Feature f : lib().features) {
+			if (isOwn(f) && (modFilter == null || f.hasMod(modFilter))) out.add(f);
+		}
+		return out;
+	}
+
+	private static boolean isOwn(Feature f) {
+		for (Impl impl : f.impls) if (impl.mod.id.equals(Hub.MOD_ID)) return true;
+		return false;
+	}
+
+	/** The features the list shows right now, in order. */
+	private List<Feature> listed() {
+		if (searching()) return lib().search(search.text(), modFilter);
+		if (special != null) {
+			return switch (special) {
+				case OWN -> own();
+				case FAVOURITES -> lib().favourites(modFilter);
+				case CONFLICTS -> lib().conflicts(modFilter);
+			};
+		}
+		if (sub != null) return lib().in(topic, sub, modFilter);
+		List<Feature> out = new ArrayList<>();
+		for (Topic.Sub s : topic.allSubs()) out.addAll(lib().in(topic, s, modFilter));
+		return out;
+	}
+
+	private Theme theme() {
+		return searching() ? Theme.SEARCH : special != null ? theme(special) : Theme.of(topic);
+	}
+
+	private static Theme theme(Special which) {
+		return switch (which) {
+			case OWN -> Theme.OWN;
+			case FAVOURITES -> Theme.FAVOURITES;
+			case CONFLICTS -> Theme.CONFLICTS;
+		};
+	}
+
+	private static Theme theme(Feature f) {
+		return isOwn(f) ? Theme.OWN : Theme.of(f.place.topic());
 	}
 
 	// ==========================================================================================
 	// Rendering
 	// ==========================================================================================
 
-	public void render(Draw d, int width, int height, int mx, int my) {
+	public void render(Draw d, int width, int height, int mouseX, int mouseY) {
 		hits.clear();
 		tooltip = null;
 		layer = 0;
-		lastMx = mx;
-		lastMy = my;
+		owner = null;
+		if (width != sw || height != sh) for (Island island : islands) island.placed = false;
+		sw = width;
+		sh = height;
 		ensureTopic();
-		if (opened != null && !lib().features.contains(opened)) opened = null;
+		islands.removeIf(island -> !lib().features.contains(island.feature));
+		layout();
 
-		ww = Math.min(width - 16, 720);
-		wh = Math.min(height - 16, 440);
-		wx = (width - ww) / 2;
-		wy = (height - wh) / 2;
-
-		d.fill(0, 0, width, height, 0x88000000);
-		d.fill(wx - 1, wy - 1, wx + ww + 1, wy + wh + 1, 0xFF000000);
-		d.gradient(wx, wy, wx + ww, wy + wh, PANEL_TOP, PANEL_BOTTOM);
-		outline(d, wx, wy, ww, wh, 0x18FFFFFF);
-
-		// Under a popup nothing behind it lights up
-		int realMx = mx, realMy = my;
-		boolean popup = popupOpen();
-		if (popup) {
-			mx = -10000;
-			my = -10000;
+		// Only the topmost thing under the mouse lights up
+		Island over = popup != null ? null : grabbed != null ? grabbed : islandAt(mouseX, mouseY);
+		boolean free = popup == null && over == null;
+		point(free, mouseX, mouseY);
+		d.fill(0, 0, sw, sh, 0x88000000);
+		drawWindow(d);
+		if (islands.size() > 1) {
+			int w = d.width("Close all", false) + 14;
+			button(d, sw - 6 - w, 3, w, 14, "Close all", GLASS, 0xFFFFFFFF, this::closeIslands, null);
 		}
-
-		drawHeader(d, mx, my);
-		drawTabs(d, mx, my);
-
-		int bodyY = wy + HEADER_H + TABS_H + GAP;
-		int bodyB = wy + wh - FOOTER_H;
-		sideX = wx + GAP;
-		sideY = bodyY;
-		sideH = bodyB - bodyY;
-		contX = sideX + SIDE_W + GAP;
-		contY = bodyY;
-		contW = wx + ww - GAP - contX;
-		contH = sideH;
-
-		drawSidebar(d, mx, my);
-		drawContent(d, mx, my);
-		drawFooter(d);
-
-		if (popup) {
+		for (Island island : new ArrayList<>(islands)) {
+			point(over == island, mouseX, mouseY);
+			owner = island;
+			drawIsland(d, island);
+			owner = null;
+		}
+		if (popup != null) {
 			layer = 1;
-			mx = realMx;
-			my = realMy;
-			if (choosing != null) drawChooser(d, mx, my);
-			else if (moving != null) drawMove(d, mx, my);
-			else if (showChanges) drawChanges(d, mx, my);
-			else if (showBackups) drawBackups(d, mx, my);
-			else if (menuFor != null) drawMenu(d, mx, my);
+			point(true, mouseX, mouseY);
+			switch (popup) {
+				case MORE -> drawMore(d);
+				case MENU -> drawMenu(d);
+				case MOVE -> drawMove(d);
+				case CHANGES -> drawChanges(d);
+				case BACKUPS -> drawBackups(d);
+				case MODS -> drawMods(d);
+			}
 		}
-		if (tooltip != null) d.tooltip(tooltip, realMx, realMy);
+		if (tooltip != null && grabbed == null && dragging == null) d.tooltip(tooltip, mouseX, mouseY);
 
 		lastHits.clear();
 		lastHits.addAll(hits);
 	}
 
-	private void drawHeader(Draw d, int mx, int my) {
-		int ty = wy + 7;
-		d.text("One For All", wx + 10, ty, TEXT, true, true);
-		int x = wx + 10 + d.width("One For All", true) + 8;
-		Library lib = lib();
-		int modCount = 0;
-		for (ModEntry mod : lib.mods) if (!mod.settings.isEmpty()) modCount++;
-
-		// Search box with a magnifier
-		int sw = Math.min(150, ww / 4), sh = 14;
-		int sx = wx + ww - GAP - sw - 2, sy = wy + 4;
-
-		// Buttons left of the search box, right to left
-		int bx = button(d, sx - 5, sy, "Backups", DIM, mx, my, () -> {
-			closePopups();
-			showBackups = true;
-			popupScroll = 0;
-			refreshBackups();
-		}, List.of("Back up or restore your Skyblock mods' config files."));
-		int changes = History.size();
-		bx = button(d, bx - 3, sy, changes == 0 ? "Undo" : "Undo (" + changes + ")", changes == 0 ? FAINT : GOLD, mx, my, () -> {
-			closePopups();
-			showChanges = true;
-			popupScroll = 0;
-		}, List.of("What you changed this session, and undo for each.", "Ctrl+Z undoes the last change."));
-		int conflicts = lib.conflicts(modFilter).size();
-		if (conflicts > 0) {
-			bx = button(d, bx - 3, sy, conflicts + (conflicts == 1 ? " conflict" : " conflicts"), RED, mx, my, () -> showSpecial(Special.CONFLICTS),
-					List.of("Features switched on in more than one mod at once,", "so they run twice. Click to see them."));
-		}
-		// A quiet donate link: faint like the text next to it, pink only under the mouse
-		String kofi = "Donate";
-		int kw = 7 + 3 + d.width(kofi, false);
-		int kx = bx - 8 - kw;
-		// On a narrow window it steps aside rather than crowd the title
-		if (kx >= x + 4) {
-			boolean kofiHover = !popupOpen() && within(mx, my, kx - 2, sy, kx + kw + 2, sy + 14);
-			heart(d, kx, ty + 1, kofiHover ? KOFI : FAINT);
-			d.text(kofi, kx + 10, ty, kofiHover ? TEXT : FAINT, false, false);
-			hit(kx - 2, sy, kx + kw + 2, sy + 14, c -> host.openLink(Hub.DONATE_URL),
-					List.of("Support One For All on Ko-fi.", "Completely optional, it doesn't unlock anything."));
-		} else {
-			kx = bx;
-		}
-		d.text(fit(d, String.format("%,d features from %d mods", lib.features.size(), modCount), kx - 8 - x), x, ty, FAINT, false, false);
-		boolean hover = within(mx, my, sx, sy, sx + sw, sy + sh);
-		d.fill(sx, sy, sx + sw, sy + sh, 0x50000000);
-		outline(d, sx, sy, sw, sh, searchFocused ? withAlpha(GOLD, 0xC0) : hover ? 0x50FFFFFF : 0x28FFFFFF);
-		magnifier(d, sx + 4, sy + 3, searchFocused ? GOLD : DIM);
-		String shown = search.text();
-		int textX = sx + 16;
-		if (shown.isEmpty() && !searchFocused) {
-			d.text("Search every mod...", textX, sy + 3, FAINT, false, false);
-		} else {
-			String visible = tail(d, shown, sw - 22);
-			d.text(visible, textX, sy + 3, TEXT, false, false);
-			if (searchFocused && caretOn()) d.fill(textX + d.width(visible, false) + 1, sy + 2, textX + d.width(visible, false) + 2, sy + 12, TEXT);
-		}
-		hit(sx, sy, sx + sw, sy + sh, c -> {
-			searchFocused = true;
-			commitEdit();
-		}, null);
+	private void point(boolean here, int mouseX, int mouseY) {
+		mx = here ? mouseX : OFF;
+		my = here ? mouseY : OFF;
 	}
 
-	private void drawTabs(Draw d, int mx, int my) {
-		int ty = wy + HEADER_H;
-		Library lib = lib();
-		List<ModEntry> mods = new ArrayList<>();
-		for (ModEntry mod : lib.mods) if (!mod.settings.isEmpty() || mod.problem != null) mods.add(mod);
-
-		// Room for every tab: names shrink before tabs get dropped off the end
-		int avail = ww - 2 * GAP;
-		int pad = 14;
-		int total = d.width("All mods", false) + pad;
-		for (ModEntry mod : mods) total += d.width(mod.name, false) + pad + 7;
-		int maxName = Integer.MAX_VALUE;
-		if (total > avail && !mods.isEmpty()) {
-			maxName = Math.max(24, (avail - d.width("All mods", false) - pad) / mods.size() - pad - 7);
-		}
-
-		int x = wx + GAP;
-		x = tab(d, x, ty, "All mods", 0, null, modFilter == null, mx, my, maxName);
-		for (ModEntry mod : mods) {
-			x = tab(d, x, ty, mod.name, mod.color, mod, modFilter == mod, mx, my, maxName);
-		}
-		d.fill(wx + 1, ty + TABS_H, wx + ww - 1, ty + TABS_H + 1, 0x30FFFFFF);
-	}
-
-	private int tab(Draw d, int x, int y, String name, int dot, ModEntry mod, boolean active, int mx, int my, int maxName) {
-		String label = fit(d, name, maxName);
-		int w = d.width(label, false) + 14 + (mod != null ? 7 : 0);
-		if (x + w > wx + ww - GAP) return x;
-		boolean hover = within(mx, my, x, y, x + w, y + TABS_H);
-		if (hover && !active) d.fill(x, y + 1, x + w, y + TABS_H, 0x14FFFFFF);
-		int tx = x + 7;
-		if (mod != null) {
-			d.fill(tx, y + 7, tx + 4, y + 11, mod.problem != null ? RED : dot);
-			tx += 7;
-		}
-		int color = active ? GOLD_BRIGHT : hover ? 0xFFC8CED4 : DIM;
-		d.text(label, tx, y + 5, color, false, active);
-		if (active) d.fill(x + 3, y + TABS_H - 2, x + w - 3, y + TABS_H, GOLD);
-		List<String> tip = null;
-		if (mod != null) {
-			tip = new ArrayList<>();
-			tip.add(mod.name + ": " + lib().count(mod) + " features");
-			if (!mod.source.isEmpty()) tip.add("Read through " + mod.source);
-			if (mod.problem != null) tip.add("Problem: " + mod.problem);
-		}
-		hit(x, y, x + w, y + TABS_H, c -> {
-			filter(mod);
-			opened = null;
-		}, tip);
-		return x + w;
-	}
-
-	// ---- sidebar ------------------------------------------------------------------------------
-
-	private void drawSidebar(Draw d, int mx, int my) {
-		panel(d, sideX, sideY, SIDE_W, sideH);
-		d.text("Categories", sideX + (SIDE_W - d.width("Categories", false)) / 2, sideY + 6, GOLD, false, true);
-		int top = sideY + 18;
-		d.fill(sideX + 6, top - 1, sideX + SIDE_W - 6, top, 0x24FFFFFF);
-		int bottom = sideY + sideH - 3;
-		int viewH = bottom - top;
-		int favCount = lib().favourites(modFilter).size();
-		int conflictCount = lib().conflicts(modFilter).size();
-		int specialH = 18 + (conflictCount > 0 ? 18 : 0) + 5;
-		if (revealTopic) {
-			revealTopic = false;
-			int offset = specialH;
-			for (Topic t : Topics.ALL) {
-				if (t == topic) break;
-				if (lib().count(t, null, modFilter) == 0) continue;
-				offset += 18;
-				if (expanded.contains(t)) {
-					for (Topic.Sub s : t.allSubs()) if (lib().count(t, s, modFilter) > 0) offset += 12;
-					offset += 2;
-				}
-			}
-			if (offset < sideScroll || offset + 18 > sideScroll + viewH) sideScroll = Math.max(0, offset - 20);
-		}
-		sideScroll = clamp(sideScroll, 0, Math.max(0, sideHeight - viewH));
-
-		clip(d, sideX + 1, top, sideX + SIDE_W - 1, bottom);
-		int y = top + 2 - (int) sideScroll;
-		boolean viewingTopic = !searching() && special == null;
-		y = sideSpecial(d, "Favourites", "nether_star", GOLD, favCount, Special.FAVOURITES, y, mx, my,
-				List.of("Favourites", "Features you starred. Click the star on a card, or right-click it."));
-		if (conflictCount > 0) {
-			y = sideSpecial(d, "Conflicts", "barrier", RED, conflictCount, Special.CONFLICTS, y, mx, my,
-					List.of("Conflicts", "On in more than one mod at once."));
-		}
-		d.fill(sideX + 8, y + 2, sideX + SIDE_W - 8, y + 3, 0x20FFFFFF);
-		y += 5;
-		for (Topic t : Topics.ALL) {
-			int count = lib().count(t, null, modFilter);
-			if (count == 0) continue;
-			boolean open = expanded.contains(t);
-			boolean selected = viewingTopic && t == topic && sub == null;
-			y = sideMain(d, t, count, open, selected, y, mx, my);
-			if (!open) continue;
-			int subStart = y;
-			for (Topic.Sub s : t.allSubs()) {
-				int sc = lib().count(t, s, modFilter);
-				if (sc == 0) continue;
-				y = sideSub(d, s, sc, viewingTopic && sub == s, y, mx, my);
-			}
-			// The guide line down the left of the subcategories
-			if (y > subStart) d.fill(sideX + 13, subStart, sideX + 14, y - 2, withAlpha(t.color, 0x50));
-			y += 2;
-		}
-		endClip(d);
-		sideHeight = y + (int) sideScroll - top;
-		sideScrolls = sideHeight > viewH;
-		if (sideScrolls) scrollbar(d, sideX + SIDE_W - 4, top, viewH, sideScroll, sideHeight, GOLD);
-	}
-
-	private int sideMain(Draw d, Topic t, int count, boolean open, boolean selected, int y, int mx, int my) {
-		int x = sideX + 2, w = SIDE_W - (sideScrolls ? 9 : 4), h = 18;
-		boolean hover = within(mx, my, x, y, x + w, y + h) && insideClip(mx, my);
-		if (selected) {
-			d.fill(x, y, x + w, y + h, withAlpha(t.color, 0x30));
-			d.fill(x, y, x + 2, y + h, t.color);
-		} else if (hover) {
-			d.fill(x, y, x + w, y + h, 0x16FFFFFF);
-		}
-		if (open) chevronDown(d, x + 6, y + 9, selected || hover ? TEXT : DIM);
-		else chevronRight(d, x + 6, y + 9, selected || hover ? TEXT : DIM);
-		d.item(t.icon, x + 11, y + 1);
-		int nameX = x + 30;
-		String countText = Integer.toString(count);
-		int cw = d.width(countText, false);
-		d.text(fit(d, t.name, w - 30 - cw - 6), nameX, y + 5, selected ? 0xFFFFFFFF : hover ? TEXT : 0xFFC9CED6, false, selected);
-		d.text(countText, x + w - 3 - cw, y + 5, selected ? withAlpha(lerp(t.color, 0xFFFFFFFF, 0.4f), 0xFF) : FAINT, false, false);
-		Topic topicRef = t;
-		hit(x, y, x + w, y + h, c -> {
-			if (c.x < x + 11) {
-				if (!expanded.remove(topicRef)) expanded.add(topicRef);
-			} else if (topic == topicRef && sub == null && !searching() && opened == null && special == null) {
-				if (!expanded.remove(topicRef)) expanded.add(topicRef);
-			} else {
-				select(topicRef, null);
-			}
-		}, List.of(t.name, t.description));
-		return y + h;
-	}
-
-	private int sideSpecial(Draw d, String name, String icon, int color, int count, Special which, int y, int mx, int my, List<String> tip) {
-		int x = sideX + 2, w = SIDE_W - (sideScrolls ? 9 : 4), h = 18;
-		boolean selected = special == which && !searching() && opened == null;
-		boolean hover = within(mx, my, x, y, x + w, y + h) && insideClip(mx, my);
-		if (selected) {
-			d.fill(x, y, x + w, y + h, withAlpha(color, 0x30));
-			d.fill(x, y, x + 2, y + h, color);
-		} else if (hover) {
-			d.fill(x, y, x + w, y + h, 0x16FFFFFF);
-		}
-		d.item(icon, x + 11, y + 1);
-		String countText = Integer.toString(count);
-		int cw = d.width(countText, false);
-		int nameColor = which == Special.CONFLICTS ? lerp(color, 0xFFFFFFFF, selected || hover ? 0.4f : 0.15f) : selected ? 0xFFFFFFFF : hover ? TEXT : 0xFFC9CED6;
-		d.text(fit(d, name, w - 30 - cw - 6), x + 30, y + 5, nameColor, false, selected);
-		d.text(countText, x + w - 3 - cw, y + 5, selected ? lerp(color, 0xFFFFFFFF, 0.4f) : FAINT, false, false);
-		hit(x, y, x + w, y + h, c -> showSpecial(which), tip);
-		return y + h;
-	}
-
-	private int sideSub(Draw d, Topic.Sub s, int count, boolean selected, int y, int mx, int my) {
-		int x = sideX + 2, w = SIDE_W - (sideScrolls ? 9 : 4), h = 12;
-		boolean hover = within(mx, my, x + 16, y, x + w, y + h) && insideClip(mx, my);
-		if (selected) d.fill(x + 16, y, x + w, y + h, withAlpha(s.topic.color, 0x28));
-		else if (hover) d.fill(x + 16, y, x + w, y + h, 0x12FFFFFF);
-		String countText = Integer.toString(count);
-		int cw = d.width(countText, false);
-		int color = selected ? lerp(s.topic.color, 0xFFFFFFFF, 0.35f) : hover ? TEXT : DIM;
-		d.text(fit(d, s.name, w - 22 - cw - 6), x + 20, y + 2, color, false, false);
-		d.text(countText, x + w - 3 - cw, y + 2, FAINT, false, false);
-		hit(x + 16, y, x + w, y + h, c -> select(s.topic, s), null);
-		return y + h;
-	}
-
-	// ---- content ------------------------------------------------------------------------------
-
-	private void drawContent(Draw d, int mx, int my) {
-		panel(d, contX, contY, contW, contH);
-		int headerH = drawContentHeader(d, mx, my);
-		listY = contY + headerH;
-		listH = contY + contH - 3 - listY;
-		scroll = clamp(scroll, 0, Math.max(0, contentHeight - listH));
-
-		int x = contX + 6, w = contW - 14;
-		clip(d, contX + 1, listY, contX + contW - 1, listY + listH);
-		int y = listY + 3 - (int) scroll;
-		if (opened != null) y = drawDetail(d, x, y, w, mx, my);
-		else if (searching()) y = drawSearch(d, x, y, w, mx, my);
-		else if (special != null) y = drawSpecial(d, x, y, w, mx, my);
-		else y = drawTopic(d, x, y, w, mx, my);
-		endClip(d);
-		contentHeight = y + (int) scroll - listY + 3;
-		if (contentHeight > listH) scrollbar(d, contX + contW - 5, listY, listH, scroll, contentHeight, GOLD);
-	}
-
-	private int drawContentHeader(Draw d, int mx, int my) {
-		int x = contX + 8, y = contY + 6;
-		if (opened != null) {
-			int bw = d.width("Back", false) + 16;
-			boolean hover = within(mx, my, x, y, x + bw, y + 14);
-			d.fill(x, y, x + bw, y + 14, hover ? 0x30FFFFFF : 0x18FFFFFF);
-			outline(d, x, y, bw, 14, hover ? 0x60FFFFFF : 0x30FFFFFF);
-			chevronLeft(d, x + 5, y + 7, hover ? TEXT : DIM);
-			d.text("Back", x + 10, y + 3, hover ? TEXT : DIM, false, false);
-			hit(x, y, x + bw, y + 14, c -> back(), null);
-			Topics.Place place = opened.place;
-			String crumb = place.topic().name + " > " + place.sub().name + " > ";
-			int cx = x + bw + 8;
-			d.text(fit(d, crumb, contW - bw - 40), cx, y + 3, FAINT, false, false);
-			int tx = cx + d.width(crumb, false);
-			d.text(fit(d, opened.title, contX + contW - 10 - tx), tx, y + 3, TEXT, false, true);
-			d.fill(contX + 6, contY + 25, contX + contW - 6, contY + 26, 0x24FFFFFF);
-			return 27;
-		}
-		if (searching()) {
-			List<Feature> found = lib().search(search.text(), modFilter);
-			magnifier(d, x, y + 3, GOLD);
-			d.text("Results for \"" + fit(d, search.text(), contW / 2) + "\"", x + 14, y + 2, TEXT, true, true);
-			String count = found.size() + (found.size() == 1 ? " feature" : " features");
-			d.text(count, contX + contW - 10 - d.width(count, false), y + 2, FAINT, false, false);
-			d.text("Esc clears the search", x + 14, y + 13, FAINT, false, false);
-			d.fill(contX + 6, contY + 29, contX + contW - 6, contY + 30, 0x24FFFFFF);
-			return 31;
-		}
-		if (special != null) {
-			boolean fav = special == Special.FAVOURITES;
-			int color = fav ? GOLD : RED;
-			int n = (fav ? lib().favourites(modFilter) : lib().conflicts(modFilter)).size();
-			d.item(fav ? "nether_star" : "barrier", x, y + 1);
-			d.text(fav ? "Favourites" : "Conflicts", x + 21, y + 1, TEXT, true, true);
-			String desc = fav ? "The features you starred, from every category."
-					: "Switched on in more than one mod at once, so they run twice. Click a switch to keep one.";
-			d.text(fit(d, desc, contW - 40), x + 21, y + 12, DIM, false, false);
-			String count = n + (n == 1 ? " feature" : " features");
-			d.text(count, contX + contW - 10 - d.width(count, false), y + 1, FAINT, false, false);
-			d.fill(contX + 6, contY + 28, contX + contW - 6, contY + 29, withAlpha(color, 0x50));
-			return 30;
-		}
-		d.item(topic.icon, x, y + 1);
-		String title = sub == null ? topic.name : topic.name + " > " + sub.name;
-		d.text(fit(d, title, contW - 90), x + 21, y + 1, TEXT, true, true);
-		d.text(fit(d, topic.description, contW - 40), x + 21, y + 12, DIM, false, false);
-		int n = lib().count(topic, sub, modFilter);
-		String count = n + (n == 1 ? " feature" : " features");
-		d.text(count, contX + contW - 10 - d.width(count, false), y + 1, FAINT, false, false);
-		d.fill(contX + 6, contY + 28, contX + contW - 6, contY + 29, withAlpha(topic.color, 0x50));
-		return 30;
-	}
-
-	private int drawTopic(Draw d, int x, int y, int w, int mx, int my) {
-		if (sub != null) {
-			for (Feature feature : lib().in(topic, sub, modFilter)) y = card(d, feature, x, y, w, mx, my, true) + 3;
-			return y;
-		}
-		for (Topic.Sub s : topic.allSubs()) {
-			List<Feature> features = lib().in(topic, s, modFilter);
-			if (features.isEmpty()) continue;
-			boolean shut = collapsed.contains(s);
-			y = section(d, s.name, features.size(), topic.color, x, y, w, mx, my, shut, () -> {
-				if (!collapsed.remove(s)) collapsed.add(s);
-			});
-			if (shut) continue;
-			for (Feature feature : features) y = card(d, feature, x, y, w, mx, my, true) + 3;
-			y += 2;
-		}
-		return y;
-	}
-
-	private int drawSearch(Draw d, int x, int y, int w, int mx, int my) {
-		List<Feature> found = lib().search(search.text(), modFilter);
-		if (found.isEmpty()) {
-			d.text("Nothing matches. Try fewer words, or a mod's own name for it.", x + 4, y + 4, DIM, false, false);
-			return y + 16;
-		}
-		return grouped(d, found, x, y, w, mx, my);
-	}
-
-	private int drawSpecial(Draw d, int x, int y, int w, int mx, int my) {
-		boolean fav = special == Special.FAVOURITES;
-		List<Feature> list = fav ? lib().favourites(modFilter) : lib().conflicts(modFilter);
-		if (list.isEmpty()) {
-			String text = fav ? "No favourites yet. Click the star on any feature, or right-click it and pick Add to favourites."
-					: "No conflicts. Nothing is switched on in two mods at once.";
-			for (String line : wrap(d, text, w - 10)) {
-				d.text(line, x + 4, y + 4, DIM, false, false);
-				y += 10;
-			}
-			return y + 8;
-		}
-		return grouped(d, list, x, y, w, mx, my);
-	}
-
-	/** Features under a heading per topic, in sidebar order. */
-	private int grouped(Draw d, List<Feature> found, int x, int y, int w, int mx, int my) {
-		int shown = 0;
-		for (Topic t : Topics.ALL) {
-			List<Feature> inTopic = new ArrayList<>();
-			for (Feature feature : found) if (feature.place.topic() == t) inTopic.add(feature);
-			if (inTopic.isEmpty()) continue;
-			y = section(d, t.name, inTopic.size(), t.color, x, y, w, mx, my, false, null);
-			for (Feature feature : inTopic) {
-				if (shown++ > 150) break;
-				y = card(d, feature, x, y, w, mx, my, true) + 3;
-			}
-			y += 2;
-		}
-		return y;
-	}
-
-	/** A heading: arrow, name in the topic's colour, count, and a rule to the edge. */
-	private int section(Draw d, String name, int count, int color, int x, int y, int w, int mx, int my, boolean shut, Runnable toggle) {
-		int h = 16;
-		boolean hover = toggle != null && within(mx, my, x, y, x + w, y + h) && insideClip(mx, my);
-		int col = hover ? 0xFFFFFFFF : lerp(color, 0xFFFFFFFF, 0.3f);
-		int tx = x + 2;
-		if (toggle != null) {
-			if (shut) chevronRight(d, x + 3, y + 8, col);
-			else chevronDown(d, x + 3, y + 8, col);
-			tx = x + 11;
-		}
-		d.text(name, tx, y + 4, col, false, true);
-		int after = tx + d.width(name, false) + 5;
-		String c = Integer.toString(count);
-		d.text(c, after, y + 4, FAINT, false, false);
-		int rx = after + d.width(c, false) + 6;
-		if (rx < x + w) d.fill(rx, y + 8, x + w, y + 9, withAlpha(color, 0x40));
-		if (toggle != null) hit(x, y, x + w, y + h, cl -> toggle.run(), null);
-		return y + h + 1;
+	private Island islandAt(double x, double y) {
+		for (int i = islands.size() - 1; i >= 0; i--) if (islands.get(i).contains(x, y)) return islands.get(i);
+		return null;
 	}
 
 	/**
-	 * One feature as a card: colour bar, icon, name, a line under it, and on the right which mod it
-	 * comes from, its switch (or its one control) and an arrow when it has more inside.
+	 * Sizes the window. With an island open it moves to the left and gets narrower if it has to, so
+	 * the island floats beside it. A screen too small for both keeps the window as it is and the
+	 * island goes on top.
 	 */
-	private int card(Draw d, Feature feature, int x, int y, int w, int mx, int my, boolean opens) {
-		int h = CARD_H;
-		if (y > clipY1 || y + h < clipY0) {
-			return y + h;
-		}
-		boolean hover = within(mx, my, x, y, x + w, y + h) && insideClip(mx, my) && layer == 0 && !popupOpen();
-		boolean clash = feature.conflicting();
-		boolean fav = Prefs.isFavourite(feature);
-		boolean on = feature.isOn();
-		boolean hasToggle = feature.hasToggle();
-		boolean off = hasToggle && !on;
-		Impl main = feature.main();
-		int accent = main.mod.color;
-
-		d.fill(x, y, x + w, y + h, hover && opens ? 0x22FFFFFF : 0x12FFFFFF);
-		outline(d, x, y, w, h, clash ? withAlpha(RED, hover ? 0xFF : 0xB0) : hover && opens ? 0x40FFFFFF : 0x1CFFFFFF);
-		// The bar: the running mod's colour, or a stripe per mod when several have it and none runs it
-		if (feature.merged() && !on) {
-			int n = feature.impls.size();
-			for (int i = 0; i < n; i++) {
-				int y0 = y + h * i / n, y1 = y + h * (i + 1) / n;
-				d.fill(x, y0, x + 3, y1, withAlpha(feature.impls.get(i).mod.color, 0x90));
-			}
-		} else {
-			d.fill(x, y, x + 3, y + h, off ? withAlpha(accent, 0x70) : accent);
-		}
-		// The card itself is clickable; its switch and controls are added after, so they win
-		List<String> tip = null;
-		if (opens) {
-			tip = new ArrayList<>();
-			String desc = feature.description();
-			if (!desc.isEmpty()) tip.add(desc);
-			for (Impl impl : feature.impls) tip.add(impl.mod.name + ": " + (impl.where().isEmpty() ? impl.title : impl.where()));
-			if (clash) tip.add("On in " + names(feature.active()) + " at once!");
-			if (Prefs.isMoved(feature)) tip.add("You moved this here.");
-			tip.add(feature.hasOptions() ? "Click for its options. Right-click to star, move or open it in its mod."
-					: "Right-click to star it, move it or open it in its mod.");
-		}
-		hit(x, y, x + w, y + h, c -> {
-			if (c.button == 1) openMenu(feature, c);
-			else if (!opens) return;
-			else if (feature.hasOptions()) open(feature);
-			else if (hasToggle && !feature.merged()) feature.toggle();
-			else if (hasToggle) choosing = feature;
-		}, tip);
-		d.fill(x + 7, y + 6, x + 27, y + 24, withAlpha(accent, 0x30));
-		d.item(feature.icon(), x + 9, y + 7);
-		if (off) d.fill(x + 7, y + 6, x + 27, y + 24, 0x90101216);
-
-		// Right side, from the edge inwards: arrow, control, mod names
-		int right = x + w - 6;
-		boolean arrow = opens && feature.hasOptions();
-		if (arrow) {
-			chevronRight(d, x + w - 10, y + h / 2, hover ? accent : DIM);
-			right = x + w - 18;
-		}
-		int controlLeft = right;
-		if (hasToggle) {
-			int px = right - 22, py = y + 10;
-			boolean overPill = within(mx, my, px - 4, y, right + 2, y + h);
-			float t = approach("card:" + System.identityHashCode(feature), on ? 1f : 0f);
-			pill(d, px, py, t, accent, overPill && hover);
-			controlLeft = px - 4;
-			hit(px - 4, y + 2, right + 2, y + h - 2, c -> {
-				if (feature.merged()) {
-					if (on && !feature.conflicting()) feature.turnOff();
-					else choosing = feature;
-				} else {
-					feature.toggle();
-				}
-			}, !feature.merged() ? null : clash ? List.of("Pick which mod runs it; the rest get switched off")
-					: List.of(on ? "Switch it off in every mod" : "Switch on: pick which mod runs it"));
-		} else if (feature.single() != null) {
-			controlLeft = right - CONTROL_W;
-			control(d, feature.single(), controlLeft, y + h / 2, CONTROL_W, mx, my, accent);
-			controlLeft -= 4;
-		}
-
-		// Mod names, right-aligned before the control
-		int tagRight = controlLeft - 4;
-		int tagLeft = tagRight;
-		for (int i = feature.impls.size() - 1; i >= 0; i--) {
-			Impl impl = feature.impls.get(i);
-			boolean live = !feature.merged() || impl.isOn();
-			String name = impl.mod.name;
-			int nw = d.width(name, false);
-			tagLeft -= nw;
-			d.text(name, tagLeft, y + 6, live ? withAlpha(lerp(impl.mod.color, 0xFFFFFFFF, 0.2f), 0xFF) : FAINT, false, false);
-			if (i > 0) {
-				tagLeft -= d.width(" + ", false);
-				d.text(" + ", tagLeft, y + 6, FAINT, false, false);
+	private void layout() {
+		boolean wide = sw >= 600;
+		compact = sh < 300;
+		int full = Math.min(sw - (wide ? 72 : 16), 720);
+		wh = Math.min(sh - (compact ? 16 : 32), 440);
+		wy = (sh - wh) / 2;
+		ww = full;
+		wx = (sw - ww) / 2;
+		if (!islands.isEmpty()) {
+			int edge = wide ? 12 : 6, gap = islandGap();
+			int room = sw - 2 * edge - gap - ISLAND_W;
+			if (room >= 170) {
+				ww = Math.min(full, room);
+				wx = Math.max(edge, (sw - ww - gap - ISLAND_W) / 2);
 			}
 		}
+		sideW = ww >= 500 ? 118 : ww >= 330 ? 96 : 26;
+		contX = wx + sideW + 1;
+		contW = wx + ww - contX;
+	}
 
-		// The favourite star, just left of the mod names: always there when starred, faint on hover
-		int starX = tagLeft - 13, starY = y + 5;
-		boolean overStar = hover && within(mx, my, starX - 2, starY - 2, starX + 9, starY + 9);
-		if (fav) star(d, starX, starY, overStar ? GOLD_BRIGHT : GOLD);
-		else if (hover) star(d, starX, starY, overStar ? withAlpha(GOLD, 0xC0) : 0x40FFFFFF);
-		hit(starX - 2, starY - 2, starX + 9, starY + 9, c -> {
-			Prefs.setFavourite(feature, !fav);
-			say(fav ? "Took " + feature.title + " out of favourites." : "Added " + feature.title + " to favourites.");
-		}, List.of(fav ? "Remove from favourites" : "Add to favourites"));
+	private int islandGap() {
+		return sw >= 600 ? 12 : 8;
+	}
 
-		int tx = x + 33;
-		int titleMax = starX - 4 - tx;
-		d.text(fit(d, feature.title, titleMax), tx, y + 6, off ? DIM : hover && opens ? 0xFFFFFFFF : TEXT, false, true);
-		String line = subtitle(feature);
-		int lineMax = (hasToggle || feature.single() != null ? controlLeft - 6 : right - 4) - tx;
-		d.text(fit(d, line, lineMax), tx, y + 17, clash ? lerp(RED, 0xFFFFFFFF, 0.2f) : off ? FAINT : lerp(accent, DIM, 0.55f), false, false);
+	// ---- the window ---------------------------------------------------------------------------
 
+	private void drawWindow(Draw d) {
+		Theme t = theme();
+		d.fill(wx + 6, wy + 6, wx + ww + 8, wy + wh + 8, 0x73000000);
+		outline(d, wx - 3, wy - 3, ww + 6, wh + 6, t.mid());
+		d.fill(wx - 2, wy - 2, wx + ww + 2, wy + wh + 2, BLACK);
+		d.fill(wx, wy, wx + ww, wy + wh, WINDOW);
+		// The window swallows clicks that hit nothing in it
+		hit(wx - 3, wy - 3, wx + ww + 3, wy + wh + 3, c -> {}, null);
+
+		drawSidebar(d);
+		int headH = compact ? 44 : 72;
+		drawBanner(d, t, headH);
+		tabsY = wy + headH;
+		tabsH = drawTabs(d, t);
+		listY = tabsY + tabsH;
+		listH = wy + wh - listY;
+		drawList(d, t);
+		drawNotice(d);
+	}
+
+	private void drawSidebar(Draw d) {
+		d.fill(wx, wy, wx + sideW, wy + wh, SIDEBAR);
+		d.fill(wx + sideW, wy, wx + sideW + 1, wy + wh, BLACK);
+		boolean icons = sideW < 60;
+		int headH = compact ? 24 : 30;
+		String name = "One For All";
+		int tw = icons ? 0 : d.width(name, false) + 5;
+		int lx = wx + (sideW - 16 - tw) / 2;
+		d.logo(lx, wy + (headH - 16) / 2, 16);
+		if (!icons) {
+			int x = lx + 21;
+			for (int i = 0; i < name.length(); i++) {
+				String c = name.substring(i, i + 1);
+				d.text(c, x, wy + (headH - 8) / 2, RAINBOW[i], false, true);
+				x += d.width(c, false);
+			}
+		}
+		d.fill(wx, wy + headH - 1, wx + sideW, wy + headH, 0xFF2A2A35);
+
+		sideTop = wy + headH;
+		sideH = wh - headH;
+		List<Topic> topics = new ArrayList<>();
+		for (Topic t : Theme.ORDER) if (lib().count(t, null, modFilter) > 0) topics.add(t);
+		List<Special> tops = new ArrayList<>();
+		if (!own().isEmpty()) tops.add(Special.OWN);
+		tops.add(Special.FAVOURITES);
+		int conflicts = lib().conflicts(modFilter).size();
+		if (conflicts > 0) tops.add(Special.CONFLICTS);
+
+		int total = (tops.size() + topics.size()) * SIDE_ROW + 8;
+		if (revealTopic) {
+			revealTopic = false;
+			int row = special != null ? tops.indexOf(special) : tops.size() + topics.indexOf(topic);
+			int at = 4 + row * SIDE_ROW;
+			if (at < sideScroll || at + SIDE_ROW > sideScroll + sideH) sideScroll = at - sideH / 2.0;
+		}
+		sideScroll = clamp(sideScroll, 0, Math.max(0, total - sideH));
+		clip(d, wx, sideTop, wx + sideW, sideTop + sideH);
+		int y = sideTop + 4 - (int) sideScroll;
+		for (Special s : tops) {
+			Theme t = theme(s);
+			String icon = s == Special.OWN ? null : s == Special.FAVOURITES ? "nether_star" : "barrier";
+			List<String> tip = switch (s) {
+				case OWN -> List.of("One For All", "What One For All adds itself, like the Mining Tracker.");
+				case FAVOURITES -> List.of("Favourites", "Features you starred. Click the star on a card.");
+				case CONFLICTS -> List.of("Conflicts: " + conflicts, "On in more than one mod at once, so they run twice.");
+			};
+			y = sideRow(d, t, icon, y, !searching() && special == s, icons, () -> select(s), tip);
+		}
+		for (Topic t : topics) {
+			y = sideRow(d, Theme.of(t), t.icon, y, !searching() && special == null && topic == t, icons,
+					() -> select(t, null), List.of(t.name, t.description));
+		}
+		endClip(d);
+		if (total > sideH) scrollbar(d, wx + sideW - 3, sideTop, sideH, sideScroll, total, 0xFF4A4A58);
+	}
+
+	private int sideRow(Draw d, Theme t, String icon, int y, boolean current, boolean icons, Runnable go, List<String> tip) {
+		int x = wx, h = SIDE_ROW;
+		boolean hover = over(x, y, x + sideW, y + h);
+		if (current) {
+			fadeRight(d, x, y, x + sideW, y + h, t.dark(), SIDEBAR);
+			d.fill(x, y, x + 3, y + h, t.mid());
+		} else if (hover) {
+			d.fill(x, y, x + sideW, y + h, 0x18FFFFFF);
+		}
+		int ix = x + (icons ? 5 : 7);
+		if (icon == null) d.logo(ix, y + 2, 16);
+		else d.item(icon, ix, y + 2);
+		if (!icons) {
+			int ink = current || hover ? 0xFFFFFFFF : t == Theme.CONFLICTS ? t.light() : 0xFFB9B9C6;
+			d.text(fit(d, t.name(), sideW - 34), x + 29, y + 7, ink, false, current);
+		}
+		hit(x, y, x + sideW, y + h, c -> go.run(), tip);
 		return y + h;
 	}
 
-	private String subtitle(Feature feature) {
-		if (feature.merged()) {
-			List<Impl> active = feature.active();
-			if (active.size() == 1) return "Running in " + active.get(0).mod.name + ". Also in " + others(feature, active.get(0)) + ".";
-			if (active.size() > 1) return "Conflict: on in " + names(active) + " at once. Click the switch to keep one.";
-			return "In " + names(feature.impls) + ". Switch on to pick one.";
+	/** The strip on top: hills in the category's colours, its icon and name, and the search box. */
+	private void drawBanner(Draw d, Theme t, int h) {
+		int x1 = contX + contW, base = wy + h - 2;
+		clip(d, contX, wy, x1, wy + h);
+		d.gradient(contX, wy, x1, wy + h, t.dark(), t.mid());
+		int n = Math.floorMod(t.name().hashCode(), 20);
+		float k = h / 72f;
+		int far = withAlpha(t.dark(), 0x73), farTop = withAlpha(t.light(), 0x73);
+		for (int i = 0; contX + i * 16 < x1; i++) {
+			int bh = hill(i, 72, 24, 0.55, n, k);
+			int x = contX + i * 16;
+			d.fill(x, base - bh, x + 16, base - bh + 4, farTop);
+			d.fill(x, base - bh + 4, x + 16, base, far);
 		}
-		String desc = feature.description();
-		if (!desc.isEmpty()) return firstSentence(desc);
-		Impl impl = feature.impls.get(0);
-		return impl.where();
+		for (int i = 0; contX + i * 8 < x1; i++) {
+			int bh = hill(i, 24, 12, 0.35, n, k);
+			int x = contX + i * 8;
+			d.fill(x, base - bh, x + 8, base - bh + 2, t.mid());
+			d.fill(x, base - bh + 2, x + 8, base, WINDOW);
+		}
+		d.fill(contX, base, x1, wy + h, BLACK);
+		endClip(d);
+
+		int size = compact ? 32 : 48;
+		int ix = contX + (compact ? 5 : 12), iy = wy + (compact ? 6 : 9);
+		if (searching()) d.item("spyglass", ix, iy, size);
+		else if (special == Special.OWN) d.logo(ix, iy, size);
+		else d.item(special == Special.FAVOURITES ? "nether_star" : special == Special.CONFLICTS ? "barrier" : topic.icon, ix, iy, size);
+
+		// Right to left: More, Undo, and the search box with whatever room is left
+		int by = wy + (compact ? 5 : 7), bh = compact ? 15 : 20;
+		int right = x1 - 8, left = ix + size + 6;
+		int mw = d.width("More", false) + 12;
+		button(d, right - mw, by, mw, bh, "More", popup == Popup.MORE ? t.mid() : GLASS, broken() > 0 ? 0xFFFFB3A8 : 0xFFFFFFFF, () -> show(Popup.MORE), null);
+		menuAnchorX = right;
+		menuAnchorY = by + bh + 3;
+		right -= mw + 4;
+		int uw = d.width("Undo", false) + 12;
+		if (History.size() > 0 && right - uw - 4 - left >= 60) {
+			button(d, right - uw, by, uw, bh, "Undo", GLASS, 0xFFFFFFFF, this::undoLast,
+					List.of("Undoes your last change. Ctrl+Z does too.", "More > Changes has the whole list."));
+			right -= uw + 4;
+		}
+		int boxW = Math.min(contW >= 400 ? 110 : 90, right - left);
+		if (boxW >= 30) drawSearchBox(d, right - boxW, by, boxW, bh, t);
+
+		String heading = t.name();
+		int hx = contX + (compact ? 42 : 70);
+		int hw = 2 * d.width(heading, false);
+		boolean low = compact || hx + hw + 6 > right - boxW;
+		d.title(fit(d, heading, (x1 - 6 - hx) / 2), hx, wy + (compact ? 23 : low ? 38 : 26), 0xFFFFFFFF);
 	}
 
-	// ---- detail page --------------------------------------------------------------------------
+	private int menuAnchorX, menuAnchorY;
 
-	private int drawDetail(Draw d, int x, int y, int w, int mx, int my) {
-		Feature feature = opened;
-		y = card(d, feature, x, y, w, mx, my, false) + 4;
-		String desc = openedImpl.description.isEmpty() ? feature.description() : openedImpl.description;
-		if (!desc.isEmpty()) {
-			for (String line : wrap(d, desc, w - 10)) {
-				d.text(line, x + 4, y, DIM, false, false);
-				y += 10;
-			}
-			y += 3;
-		}
-
-		if (feature.merged()) {
-			y = modTabs(d, feature, x, y, w, mx, my) + 4;
-		}
-
-		Impl impl = openedImpl;
-		if (impl.options.isEmpty()) {
-			d.text(impl.mod.name + " has no other options for this.", x + 4, y + 2, FAINT, false, false);
-			y += 14;
-		}
-		String section = null;
-		for (Setting option : impl.options) {
-			String s = impl.sections.get(option);
-			if (s != null && !s.equals(section)) {
-				y = section(d, s, countSection(impl, s), impl.mod.color, x, y, w, mx, my, false, null);
-			}
-			section = s;
-			y = optionRow(d, option, x, y, w, mx, my, impl.mod.color) + 2;
-		}
-
-		// Open in the mod's own menu
-		y += 4;
-		String label = "Open in " + impl.mod.name + "'s own menu";
-		int bw = d.width(label, false) + 22;
-		boolean hover = within(mx, my, x, y, x + bw, y + 16) && insideClip(mx, my);
-		d.fill(x, y, x + bw, y + 16, hover ? withAlpha(impl.mod.color, 0x40) : withAlpha(impl.mod.color, 0x20));
-		outline(d, x, y, bw, 16, withAlpha(impl.mod.color, hover ? 0xC0 : 0x70));
-		d.text(label, x + 7, y + 4, hover ? 0xFFFFFFFF : TEXT, false, false);
-		chevronRight(d, x + bw - 9, y + 8, hover ? 0xFFFFFFFF : DIM);
-		hit(x, y, x + bw, y + 16, c -> host.openInMod(impl), List.of("Colours, keybinds, lists and HUD positions are edited there."));
-		return y + 20;
-	}
-
-	private static int countSection(Impl impl, String section) {
+	/** How many mods it couldn't read. */
+	private int broken() {
 		int n = 0;
-		for (Setting option : impl.options) if (section.equals(impl.sections.get(option))) n++;
+		for (ModEntry mod : lib().mods) if (mod.problem != null) n++;
 		return n;
 	}
 
-	/** One tab per mod that has the feature, to look at each version's options. */
-	private int modTabs(Draw d, Feature feature, int x, int y, int w, int mx, int my) {
-		d.text("Which mod runs it", x + 2, y + 2, FAINT, false, false);
-		y += 13;
-		int tx = x;
-		for (Impl impl : feature.impls) {
-			boolean selected = impl == openedImpl;
-			String label = impl.mod.name + (impl.isOn() ? "  ON" : "");
-			int tw = d.width(label, false) + 20;
-			boolean hover = within(mx, my, tx, y, tx + tw, y + 18) && insideClip(mx, my);
-			d.fill(tx, y, tx + tw, y + 18, selected ? withAlpha(impl.mod.color, 0x38) : hover ? 0x20FFFFFF : 0x10FFFFFF);
-			outline(d, tx, y, tw, 18, selected ? withAlpha(impl.mod.color, 0xC0) : 0x28FFFFFF);
-			d.fill(tx + 6, y + 7, tx + 10, y + 11, impl.mod.color);
-			d.text(impl.mod.name, tx + 13, y + 5, selected ? 0xFFFFFFFF : DIM, false, selected);
-			if (impl.isOn()) d.text("  ON", tx + 13 + d.width(impl.mod.name, false), y + 5, 0xFF7CDB6A, false, false);
-			hit(tx, y, tx + tw, y + 18, c -> openedImpl = impl, List.of(impl.mod.name + ": " + impl.where()));
-			tx += tw + 4;
-		}
-		// Use this one
-		if (!openedImpl.isOn() && openedImpl.toggle != null) {
-			String label = "Use " + openedImpl.mod.name + "'s";
-			int bw = d.width(label, false) + 14;
-			int bx = x + w - bw;
-			if (bx > tx + 4) {
-				boolean hover = within(mx, my, bx, y, bx + bw, y + 18) && insideClip(mx, my);
-				d.fill(bx, y, bx + bw, y + 18, withAlpha(GOLD, hover ? 0x60 : 0x30));
-				outline(d, bx, y, bw, 18, withAlpha(GOLD, 0xC0));
-				d.text(label, bx + 7, y + 5, hover ? 0xFFFFFFFF : GOLD_BRIGHT, false, false);
-				Impl chosen = openedImpl;
-				hit(bx, y, bx + bw, y + 18, c -> feature.use(chosen), List.of("Switches it on in " + chosen.mod.name + " and off everywhere else."));
+	private static int hill(int i, int base, int amp, double k, int n, float scale) {
+		double v = base + amp * (Math.sin(i * k + n) + Math.sin(i * k * 2.3 + n * 2) * 0.6);
+		return Math.max(2, (int) (Math.round(v / 8) * 4 * scale));
+	}
+
+	private void drawSearchBox(Draw d, int x, int y, int w, int h, Theme t) {
+		outline(d, x, y, w, h, BLACK);
+		d.fill(x + 1, y + 1, x + w - 1, y + h - 1, GLASS);
+		if (searchFocused || over(x, y, x + w, y + h)) outline(d, x + 1, y + 1, w - 2, h - 2, withAlpha(t.light(), searchFocused ? 0xC0 : 0x50));
+		int tx = x + 6, ty = y + (h - 8) / 2;
+		String shown = search.text();
+		if (shown.isEmpty() && !searchFocused) {
+			d.text(w >= 60 ? "Search..." : "Find", tx, ty, 0xFFA3A1B0, false, false);
+		} else {
+			String visible = tail(d, shown, w - 14);
+			d.text(visible, tx, ty, 0xFFFFFFFF, false, false);
+			if (searchFocused && caretOn()) {
+				int cx = tx + d.width(visible, false) + 1;
+				d.fill(cx, ty - 1, cx + 1, ty + 9, 0xFFFFFFFF);
 			}
 		}
-		return y + 18;
+		hit(x, y, x + w, y + h, c -> {
+			commitEdit();
+			searchFocused = true;
+			if (c.button == 1) search.clear();
+		}, null);
 	}
 
-	/** An option inside a feature: name, its control on the right, its description under the name. */
-	private int optionRow(Draw d, Setting option, int x, int y, int w, int mx, int my, int accent) {
-		boolean hasDesc = !option.description.isEmpty();
-		int h = hasDesc ? 24 : 16;
-		if (y > clipY1 || y + h < clipY0) return y + h;
-		boolean hover = within(mx, my, x, y, x + w, y + h) && insideClip(mx, my);
-		d.fill(x + 8, y, x + w, y + h, hover ? 0x16FFFFFF : 0x0AFFFFFF);
-		d.fill(x + 8, y, x + 9, y + h, withAlpha(accent, 0x60));
-		int cw = option.kind == Setting.Kind.TOGGLE ? 22 : CONTROL_W;
-		int cx = x + w - 6 - cw;
-		control(d, option, cx, y + h / 2, cw, mx, my, accent);
-		int nameMax = cx - 8 - (x + 14);
-		d.text(fit(d, option.name, nameMax), x + 14, y + (hasDesc ? 3 : 4), option.readOnly ? DIM : TEXT, false, false);
-		if (hasDesc) d.text(fit(d, firstSentence(option.description), nameMax), x + 14, y + 13, FAINT, false, false);
+	// ---- subcategory tabs ----------------------------------------------------------------------
+
+	private record Tab(String name, Topic.Sub sub, int width) {}
+
+	/** The tabs, in up to two rows if they fit, else one row that scrolls. Returns the height used. */
+	private int drawTabs(Draw d, Theme t) {
+		List<Tab> tabs = new ArrayList<>();
+		if (special == null && !searching()) {
+			for (Topic.Sub s : topic.allSubs()) {
+				if (lib().count(topic, s, modFilter) > 0) tabs.add(new Tab(s.name, s, d.width(s.name, false) + 10));
+			}
+			if (tabs.size() > 1) tabs.add(0, new Tab("All", null, d.width("All", false) + 10));
+			else tabs.clear();
+		}
+		int x0 = contX + PAD, avail = contW - 2 * PAD, top = tabsY + 5;
+		int used = 0;
+		if (modFilter != null) {
+			// Which mod you're looking at, and a click to see them all again
+			String label = "Only " + modFilter.name;
+			int w = Math.min(avail, d.width(label, false) + 22);
+			block(d, x0, top, w, 14, over(x0, top, x0 + w, top + 14) ? lerp(t.dark(), 0xFFFFFFFF, 0.15f) : t.dark());
+			d.text(fit(d, label, w - 20), x0 + 5, top + 3, 0xFFFFFFFF, false, false);
+			cross(d, x0 + w - 12, top + 4, t.light());
+			hit(x0, top, x0 + w, top + 14, c -> filter(null), List.of("Show every mod again"));
+			used = 17;
+			top += 17;
+		}
+		if (tabs.isEmpty()) return used == 0 ? 3 : used + 6;
+
+		List<Integer> rowOf = new ArrayList<>();
+		int row = 0, x = 0;
+		for (Tab tab : tabs) {
+			if (x > 0 && x + tab.width > avail) {
+				row++;
+				x = 0;
+			}
+			rowOf.add(row);
+			x += tab.width + 2;
+		}
+		if (row == 0 || (row == 1 && !compact)) {
+			int h = row == 0 && !compact ? 18 : 15;
+			int cx = x0;
+			for (int i = 0; i < tabs.size(); i++) {
+				if (i > 0 && !rowOf.get(i).equals(rowOf.get(i - 1))) cx = x0;
+				tab(d, t, tabs.get(i), cx, top + rowOf.get(i) * (h + 1), h);
+				cx += tabs.get(i).width + 2;
+			}
+			return used + 5 + (row + 1) * (h + 1) + 1;
+		}
+
+		int h = 15, inner = avail - 24, total = -2, at = 0, atW = 0;
+		for (Tab tab : tabs) {
+			if (tab.sub == sub) {
+				at = total + 2;
+				atW = tab.width;
+			}
+			total += tab.width + 2;
+		}
+		int max = Math.max(0, total - inner);
+		if (revealTab) {
+			if (at < tabScroll) tabScroll = at;
+			else if (at + atW > tabScroll + inner) tabScroll = at + atW - inner;
+		}
+		revealTab = false;
+		tabScroll = clamp(tabScroll, 0, max);
+		int step = inner * 2 / 3;
+		arrow(d, x0, top, h, true, tabScroll > 0, () -> tabScroll -= step);
+		arrow(d, x0 + avail - 10, top, h, false, tabScroll < max, () -> tabScroll += step);
+		clip(d, x0 + 12, top, x0 + 12 + inner, top + h);
+		int cx = x0 + 12 - (int) tabScroll;
+		for (Tab tab : tabs) {
+			tab(d, t, tab, cx, top, h);
+			cx += tab.width + 2;
+		}
+		endClip(d);
+		return used + 5 + h + 2;
+	}
+
+	private void tab(Draw d, Theme t, Tab tab, int x, int y, int h) {
+		boolean current = tab.sub == sub, hover = over(x, y, x + tab.width, y + h);
+		if (current || hover) d.fill(x, y, x + tab.width, y + h, current ? 0xFF262631 : 0x14FFFFFF);
+		if (current) d.fill(x, y + h - 2, x + tab.width, y + h, t.mid());
+		d.text(tab.name, x + 5, y + (h - 9) / 2, current || hover ? 0xFFFFFFFF : 0xFFA9A9B8, false, false);
+		hit(x, y, x + tab.width, y + h, c -> select(topic, tab.sub), null);
+	}
+
+	private void arrow(Draw d, int x, int y, int h, boolean left, boolean live, Runnable go) {
+		int color = !live ? 0xFF3A3A48 : over(x, y, x + 10, y + h) ? 0xFFFFFFFF : 0xFFA9A9B8;
+		if (left) chevronLeft(d, x + 3, y + h / 2, color);
+		else chevronRight(d, x + 4, y + h / 2, color);
+		if (live) hit(x, y, x + 10, y + h, c -> go.run(), null);
+	}
+
+	// ---- cards ----------------------------------------------------------------------------------
+
+	private void drawList(Draw d, Theme t) {
+		List<Feature> features = listed();
+		int cols = contW >= 350 ? 2 : 1;
+		int x0 = contX + PAD, w = (contW - 2 * PAD - 2 - (cols - 1) * GAP) / cols;
+		int cardH = compact ? 42 : 50, step = cardH + GAP;
+		int rows = (features.size() + cols - 1) / cols;
+		contentHeight = rows * step + 8;
+
+		// Opening or closing an island can change the columns: stay at the same features
+		if (lastCols != 0 && lastCols != cols) scroll = Math.floor(scroll / lastStep) * lastCols / cols * step;
+		lastCols = cols;
+		lastStep = step;
+		if (reveal != null) {
+			int i = features.indexOf(reveal);
+			if (i >= 0) {
+				int at = i / cols * step;
+				if (at < scroll || at + step > scroll + listH) scroll = at - Math.max(0, (listH - step) / 2.0);
+			}
+			reveal = null;
+		}
+		scroll = clamp(scroll, 0, Math.max(0, contentHeight - listH));
+
+		if (features.isEmpty()) {
+			String text = searching() ? "Nothing found. Try a shorter word, or the mod's own name for it."
+					: special == Special.FAVOURITES ? "No favourites yet. Click the star on any card to keep it here."
+					: "Nothing here.";
+			int y = listY + 10;
+			for (String line : wrap(d, text, contW - 24)) {
+				d.text(line, contX + 12, y, DIM, false, false);
+				y += 10;
+			}
+			return;
+		}
+		clip(d, contX, listY, contX + contW, listY + listH);
+		int top = listY + 4 - (int) scroll;
+		for (int i = 0; i < features.size(); i++) {
+			int y = top + i / cols * step;
+			if (y + cardH < listY - 2) continue;
+			if (y > listY + listH) break;
+			card(d, features.get(i), x0 + i % cols * (w + GAP), y, w, cardH);
+		}
+		endClip(d);
+		if (contentHeight > listH) scrollbar(d, contX + contW - 4, listY, listH, scroll, contentHeight, 0xFF4A4A58);
+	}
+
+	/** One feature: its name, star and switch, what it does, and the button that pops out its island. */
+	private void card(Draw d, Feature f, int x, int y, int w, int h) {
+		Theme t = theme(f);
+		boolean on = f.isOn(), clash = f.conflicting(), open = isOpen(f), more = hasIsland(f);
+		boolean hover = over(x, y, x + w, y + h);
+
+		if (open) outline(d, x - 1, y - 1, w + 2, h + 2, t.light());
+		outline(d, x, y, w, h, clash ? RED : on ? t.mid() : BLACK);
+		if (on) fadeRight(d, x + 1, y + 1, x + w - 1, y + h - 1, t.dark(), CARD);
+		else d.fill(x + 1, y + 1, x + w - 1, y + h - 1, CARD);
+		if (hover) d.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x0CFFFFFF);
+		bevel(d, x + 1, y + 1, w - 2, h - 2, 0x1AFFFFFF, 0x59000000);
+
+		int pad = 6, right = x + w - pad;
+		int titleY = y + (compact ? 6 : 8);
+		String text = clash ? "On in " + names(f.active()) + " at once. Open it to pick one." : blurb(f);
+
 		List<String> tip = new ArrayList<>();
-		tip.add(option.name);
-		if (hasDesc) tip.add(option.description);
-		if (option.readOnly) tip.add("Locked by the mod right now.");
-		if (option.error != null) tip.add(option.error);
-		if (hover && !within(mx, my, cx, y, cx + cw, y + h)) tooltip = tip;
-		return y + h;
+		hit(x, y, x + w, y + h, c -> {
+			if (c.button == 1) menu(f, (int) c.x, (int) c.y);
+			else if (more) toggleIsland(f);
+			else if (f.hasToggle()) f.toggle();
+		}, tip);
+
+		// Top row: name, star, switch
+		int edge = right;
+		if (f.hasToggle()) {
+			edge -= SWITCH_W;
+			flipSwitch(d, f, edge, titleY - 2);
+			edge -= 5;
+		}
+		boolean fav = Prefs.isFavourite(f);
+		edge -= 9;
+		int starX = edge, starY = titleY;
+		boolean overStar = over(starX - 2, starY - 3, starX + 10, starY + 10);
+		star(d, starX, starY, fav ? 0xFFFFC94D : overStar ? 0xFFB9B9C6 : 0xFF5D5A6B);
+		hit(starX - 2, starY - 3, starX + 10, starY + 10, c -> {
+			Prefs.setFavourite(f, !fav);
+			say(fav ? "Took " + f.title + " out of favourites." : "Added " + f.title + " to favourites.");
+		}, List.of(fav ? "Remove from favourites" : "Add to favourites"));
+		int nameW = edge - 4 - (x + pad);
+		String name = fit(d, f.title, nameW);
+		d.text(name, x + pad, titleY, f.hasToggle() && !on ? 0xFFE2E2EA : 0xFFFFFFFF, false, true);
+
+		// Bottom right: the island button, or the setting's own control when it has nothing else
+		int descRight = right;
+		int by = y + h - (compact ? 20 : 23);
+		if (more) {
+			int bx = right - 18;
+			boolean overIt = over(bx, by, bx + 18, by + 16);
+			block(d, bx, by, 18, 16, open ? t.mid() : overIt ? 0xFF43434F : BUTTON);
+			islandMark(d, bx + 4, by + 4, open ? SIDEBAR : t.light());
+			hit(bx, by, bx + 18, by + 16, c -> toggleIsland(f), List.of(open ? "Close its island" : "Open its settings"));
+			descRight = bx - 5;
+		} else if (!f.hasToggle() && f.single() != null) {
+			descRight = control(d, f.single(), right, by + 8, Math.min(100, w / 2), t) - 5;
+		}
+		int descY = titleY + (compact ? 12 : 14);
+		List<String> lines = lines(d, text, descRight - (x + pad), 2);
+		for (String line : lines) {
+			d.text(line, x + pad, descY, clash ? 0xFFFFB3A8 : 0xFFC4C4D0, false, false);
+			descY += 10;
+		}
+
+		// Hovering tells the rest: anything cut short, and where it comes from
+		tip.add(f.title);
+		String full = describe(f);
+		if (!full.isEmpty() && (lines.isEmpty() || !String.join(" ", lines).equals(full.trim()))) tip.add(full);
+		for (Impl impl : f.impls) tip.add(impl.mod.name + (impl.where().isEmpty() ? "" : ": " + impl.where()));
+		if (Prefs.isMoved(f)) tip.add("You moved this here.");
+		tip.add("Right-click to move it or open it in its mod.");
 	}
 
-	// ---- controls -----------------------------------------------------------------------------
+	private static String blurb(Feature f) {
+		String desc = describe(f);
+		return desc.isEmpty() ? f.main().where() : firstSentence(desc);
+	}
 
-	/** Draws a setting's control with its left edge at {@code cx}, centred on {@code cy}, and makes it clickable. */
-	private void control(Draw d, Setting s, int cx, int cy, int cw, int mx, int my, int accent) {
-		int alpha = s.readOnly ? 0x80 : 0xFF;
+	/** Its description, unless that only says "Enable the feature." */
+	private static String describe(Feature f) {
+		String desc = f.description();
+		return desc.toLowerCase(java.util.Locale.ROOT).matches("(enables?|toggles?) (the|this) feature\\.?") ? "" : desc;
+	}
+
+	private static boolean hasIsland(Feature f) {
+		return f.hasOptions();
+	}
+
+	private void toggleIsland(Feature f) {
+		if (isOpen(f)) close(f);
+		else open(f);
+	}
+
+	/** A feature's main switch. One that several mods have asks in its island which mod should run it. */
+	private void flipSwitch(Draw d, Feature f, int x, int y) {
+		boolean on = f.isOn();
+		boolean hover = over(x - 3, y - 3, x + SWITCH_W + 3, y + SWITCH_H + 3);
+		toggle(d, x, y, approach("f" + System.identityHashCode(f), on ? 1 : 0), hover);
+		hit(x - 3, y - 3, x + SWITCH_W + 3, y + SWITCH_H + 3, c -> {
+			if (!f.merged()) f.toggle();
+			else if (on && !f.conflicting()) f.turnOff();
+			else open(f);
+		}, !f.merged() ? null : List.of(!on ? "Switch it on: pick which mod runs it" : f.conflicting() ? "Pick which mod keeps it" : "Switch it off"));
+	}
+
+	private void drawNotice(Draw d) {
+		String text = editing != null ? "Enter keeps it, Esc cancels."
+				: notice != null && System.currentTimeMillis() < noticeUntil ? notice : null;
+		if (text == null) return;
+		String shown = fit(d, text, contW - 30);
+		int w = d.width(shown, false) + 14;
+		int x = contX + (contW - w) / 2, y = wy + wh - 20;
+		block(d, x, y, w, 15, ISLAND);
+		d.text(shown, x + 7, y + 4, GOLD_BRIGHT, false, false);
+	}
+
+	// ==========================================================================================
+	// Islands
+	// ==========================================================================================
+
+	private enum RowKind { HEADING, OPTION, OPEN_IN_MOD }
+
+	private record Row(RowKind kind, String text, Setting setting, Impl impl, List<String> lines, int h) {}
+
+	/** What an island lists: the running mod's options, or every mod's while none is picked. */
+	private List<Row> rows(Draw d, Feature f) {
+		List<Impl> shown = f.active().size() == 1 ? f.active() : f.impls;
+		List<Row> rows = new ArrayList<>();
+		for (Impl impl : shown) {
+			if (shown.size() > 1 && !impl.options.isEmpty()) rows.add(heading(impl.mod.name, impl));
+			if (impl.single != null) rows.add(option(d, impl.single, impl));
+			String section = null;
+			for (Setting s : impl.options) {
+				String in = impl.sections.get(s);
+				if (in != null && !in.equals(section)) rows.add(heading(in, impl));
+				section = in;
+				rows.add(option(d, s, impl));
+			}
+		}
+		for (Impl impl : shown) {
+			if (!impl.mod.id.equals(Hub.MOD_ID)) rows.add(new Row(RowKind.OPEN_IN_MOD, "In " + impl.mod.name + "'s menu", null, impl, List.of(), 20));
+		}
+		return rows;
+	}
+
+	private static Row heading(String text, Impl impl) {
+		return new Row(RowKind.HEADING, text, null, impl, List.of(), 18);
+	}
+
+	private Row option(Draw d, Setting s, Impl impl) {
+		int room = ISLAND_W - 7 - 8 - 6 - controlWidth(d, s, 88);
+		List<String> lines = lines(d, s.name, room, 2);
+		return new Row(RowKind.OPTION, s.name, s, impl, lines, lines.size() > 1 ? 28 : 20);
+	}
+
+	private void drawIsland(Draw d, Island island) {
+		Feature f = island.feature;
+		Theme t = theme(f);
+		int rocks = compact ? 24 : 34;
+
+		// Which mod runs it, for features several mods have
+		List<String> ask = List.of();
+		int askH = 0;
+		boolean clash = f.conflicting(), on = f.isOn();
+		if (f.merged() && f.hasToggle()) {
+			String text = clash ? "It's on in " + names(f.active()) + " at once. Pick the one to keep:"
+					: on ? "Run by:" : count(f.impls.size()) + " mods have this. Pick one to turn it on:";
+			ask = wrap(d, text, ISLAND_W - 16);
+			askH = 6 + ask.size() * 10 + 4 + (f.impls.size() + 1) / 2 * 22 + 2;
+		}
+
+		String hint = island.hot != null && !island.hot.description.isEmpty() ? island.hot.description : blurb(f);
+		if (island.hot != null && island.hot.error != null) hint = island.hot.error;
+		else if (island.hot != null && island.hot.readOnly) hint = "The mod has this locked right now.";
+		List<String> hintLines = lines(d, hint.replace('\n', ' '), ISLAND_W - 16, 2);
+		int hintH = hint.isEmpty() ? 0 : 30;
+
+		List<Row> rows = rows(d, f);
+		int content = 4;
+		for (Row row : rows) content += row.h;
+		int room = sh - (compact ? 20 : 26) - ISLAND_HEAD - askH - hintH - rocks;
+		int viewH = Math.min(content, Math.max(24, Math.min(compact ? 160 : 172, room)));
+		island.h = ISLAND_HEAD + askH + viewH + hintH;
+		if (!island.placed) place(island, rocks);
+		island.x = (int) clamp(island.x, 0, Math.max(0, sw - ISLAND_W));
+		island.y = (int) clamp(island.y, 10, Math.max(10, sh - ISLAND_HEAD));
+		island.drop = island.drop < 0.6f ? 0 : island.drop * 0.72f;
+		int x = island.x, y = island.y + Math.round(island.drop), w = ISLAND_W;
+
+		d.fill(x + 7, y + 11, x + w + 7, y + island.h + 7, 0x80000000);
+		drawRocks(d, t, x, y + island.h, rocks, Math.floorMod(f.title.hashCode(), 97));
+		outline(d, x - 2, y - 2, w + 4, island.h + 3, t.mid());
+		outline(d, x - 1, y - 1, w + 2, island.h + 1, BLACK);
+		d.fill(x, y, x + w, y + island.h, ISLAND);
+		// Nothing under an island gets its clicks
+		hit(x - 2, y - 2, x + w + 2, y + island.h, c -> {}, null);
+
+		// The top: grass with drips, the category's icon standing on it, name, switch and X
+		d.fill(x, y, x + w, y + ISLAND_HEAD, t.dark());
+		d.fill(x, y, x + w, y + 4, t.light());
+		int seed = Math.floorMod(f.title.hashCode(), 7);
+		for (int i = 0; i < w / 8; i++) d.fill(x + i * 8, y + 4, x + i * 8 + 8, y + 4 + DRIPS[(i * 3 + seed) % 7], t.mid());
+		d.fill(x, y + ISLAND_HEAD - 1, x + w, y + ISLAND_HEAD, BLACK);
+		hit(x, y - 10, x + w, y + ISLAND_HEAD, c -> {
+			if (c.button == 1) {
+				menu(f, (int) c.x, (int) c.y);
+				return;
+			}
+			commitEdit();
+			grabbed = island;
+			grabX = c.x - island.x;
+			grabY = c.y - island.y;
+		}, null);
+		if (isOwn(f)) d.logo(x + 6, y - 10, 32);
+		else d.item(f.place.topic().icon, x + 6, y - 10, 32);
+		int cx = x + w - 20, cy = y + 11;
+		boolean overX = over(cx, cy, cx + 16, cy + 16);
+		block(d, cx, cy, 16, 16, overX ? 0xFFB8404C : 0xFF8F2B35);
+		cross(d, cx + 4, cy + 4, 0xFFFFFFFF);
+		hit(cx - 1, cy - 1, cx + 17, cy + 17, c -> close(f), null);
+		int nameR = cx - 5;
+		if (f.hasToggle()) {
+			nameR -= SWITCH_W;
+			flipSwitch(d, f, nameR, y + 13);
+			nameR -= 5;
+		}
+		List<String> name = lines(d, f.title, nameR - (x + 42), 2);
+		int ny = name.size() > 1 ? y + 11 : y + 15;
+		for (String line : name) {
+			d.text(line, x + 42, ny, 0xFFFFFFFF, false, true);
+			ny += 10;
+		}
+
+		int top = y + ISLAND_HEAD;
+		if (askH > 0) {
+			d.fill(x, top, x + w, top + askH - 1, INSET);
+			d.fill(x, top + askH - 1, x + w, top + askH, BLACK);
+			int ay = top + 6;
+			for (String line : ask) {
+				d.text(line, x + 7, ay, clash ? 0xFFFFB3A8 : t.light(), false, false);
+				ay += 10;
+			}
+			ay += 4;
+			int bw = (w - 14 - 4) / 2;
+			for (int i = 0; i < f.impls.size(); i++) {
+				Impl impl = f.impls.get(i);
+				boolean running = impl.isOn() && !clash;
+				button(d, x + 7 + i % 2 * (bw + 4), ay + i / 2 * 22, bw, 18, impl.mod.name, running ? 0xFF2F7D3A : 0xFF2B2B37,
+						0xFFFFFFFF, () -> f.use(impl), List.of(impl.mod.name + (running ? " runs it now" : ""), impl.description.isEmpty() ? impl.where() : impl.description));
+			}
+			top += askH;
+		}
+
+		island.listY = top;
+		island.listH = viewH;
+		island.contentH = content;
+		island.scroll = clamp(island.scroll, 0, Math.max(0, content - viewH));
+		boolean scrolls = content > viewH;
+		clip(d, x, top, x + w, top + viewH);
+		int ry = top + 2 - (int) island.scroll;
+		for (Row row : rows) {
+			if (ry + row.h > top && ry < top + viewH) row(d, island, row, x, ry, w, t);
+			ry += row.h;
+		}
+		endClip(d);
+		if (scrolls) scrollbar(d, x + w - 3, top, viewH, island.scroll, content, t.mid());
+
+		if (hintH > 0) {
+			int hy = top + viewH;
+			d.fill(x, hy, x + w, hy + 1, BLACK);
+			d.fill(x, hy + 1, x + w, hy + hintH, INSET);
+			hy += 6;
+			for (String line : hintLines) {
+				d.text(line, x + 7, hy, DIM, false, false);
+				hy += 10;
+			}
+			if (wrap(d, hint, ISLAND_W - 16).size() > 2) hit(x, top + viewH, x + w, y + island.h, c -> {}, List.of(island.hot != null ? island.hot.name : f.title, hint));
+		}
+	}
+
+	private static final int[] DRIPS = {2, 4, 2, 6, 4, 2, 4};
+
+	private void row(Draw d, Island island, Row row, int x, int y, int w, Theme t) {
+		int right = x + w - 8, mid = y + row.h / 2;
+		switch (row.kind) {
+			case HEADING -> d.text(fit(d, row.text, w - 16), x + 7, y + 7, t.light(), false, false);
+			case OPEN_IN_MOD -> {
+				boolean hover = over(x, y, x + w, y + row.h);
+				if (hover) d.fill(x, y, x + w, y + row.h, 0xFF2B2B38);
+				int bw = d.width("Open", false) + 12;
+				d.text(fit(d, row.text, w - bw - 22), x + 7, mid - 4, FAINT, false, false);
+				button(d, right - bw, mid - 7, bw, 14, "Open", 0xFF33333F, 0xFFFFFFFF, () -> host.openInMod(row.impl),
+						List.of("Opens " + row.impl.mod.name + "'s own menu here.", "You come back when you close it."));
+			}
+			case OPTION -> {
+				Setting s = row.setting;
+				if (over(x, y, x + w, y + row.h)) {
+					d.fill(x, y, x + w, y + row.h, 0xFF2B2B38);
+					island.hot = s;
+				}
+				int ty = mid - 4 - (row.lines.size() - 1) * 5;
+				for (String line : row.lines) {
+					d.text(line, x + 7, ty, s.readOnly ? FAINT : TEXT, false, false);
+					ty += 10;
+				}
+				control(d, s, right, mid, 88, t);
+			}
+		}
+	}
+
+	/** The rock hanging under an island: deepest in the middle, in steps, with dirt on top. */
+	private static void drawRocks(Draw d, Theme t, int x, int y, int deepest, int seed) {
+		int[] h = new int[13];
+		for (int i = 0; i < 13; i++) {
+			double m = 1 - Math.abs(i - 6 - seed % 2) / 7.2;
+			double v = m * 58 + 9 * Math.sin(i * 2.1 + seed) + 5 * Math.sin(i * 0.9 + seed * 2);
+			h[i] = Math.max(4, (int) Math.round(v / 8 * deepest / 34) * 4);
+		}
+		for (int i = 0; i < 26; i++) {
+			int cx = x + i * 8, ch = h[i / 2];
+			int dirt = Math.min(ch, 4 + (i * 7 + seed) % 3 * 2);
+			d.fill(cx, y, cx + 8, y + ch, (i * 5 + seed) % 4 == 0 ? 0xFF4A4A59 : 0xFF3D3D4A);
+			d.fill(cx, y, cx + 8, y + dirt, t.dark());
+			d.fill(cx, y + ch - 2, cx + 8, y + ch, BLACK);
+			if (i == 0 || h[(i - 1) / 2] < ch) d.fill(cx, y, cx + 1, y + ch, BLACK);
+			if (i == 25 || h[(i + 1) / 2] < ch) d.fill(cx + 7, y, cx + 8, y + ch, BLACK);
+		}
+		block(d, x + 30, y + deepest - 4, 8, 6, 0xFF3D3D4A);
+		block(d, x + ISLAND_W - 48, y + deepest - 2, 6, 6, t.dark());
+	}
+
+	/** Where a new island goes: beside the window, under the last one if it fits, else overlapping it. */
+	private void place(Island island, int rocks) {
+		int home = wx + ww + islandGap(), top = compact ? 22 : wy + 20;
+		int lowest = Math.max(top, sh - island.h - rocks + 6);
+		if (home + ISLAND_W > sw) home = sw - ISLAND_W - 8;
+		island.placed = true;
+		int at = islands.indexOf(island);
+		if (at <= 0) {
+			island.x = home;
+			island.y = Math.min(top, lowest);
+			return;
+		}
+		Island last = islands.get(at - 1);
+		int below = last.y + last.h + rocks + 6;
+		if (below + island.h + rocks / 2 <= sh) {
+			island.x = last.x;
+			island.y = below;
+			return;
+		}
+		// No room under it: to the right if there's space, else a step down so the last one's top still shows
+		if (last.x + 2 * ISLAND_W + 12 <= sw) {
+			island.x = last.x + ISLAND_W + 12;
+			island.y = Math.min(top, lowest);
+			return;
+		}
+		island.x = last.x + 14 + ISLAND_W <= sw ? last.x + 14 : last.x;
+		island.y = last.y + 38 <= sh - ISLAND_HEAD - 40 ? last.y + 38 : top;
+	}
+
+	// ==========================================================================================
+	// Controls
+	// ==========================================================================================
+
+	private static final int TRACK_W = 52;
+
+	/** The room {@link #control} takes for this setting, at most {@code max}. */
+	private int controlWidth(Draw d, Setting s, int max) {
+		return switch (s.kind) {
+			case TOGGLE -> SWITCH_W;
+			case CYCLE, ACTION -> Math.min(max, d.width(s.display(), false) + 12);
+			case SLIDER -> Math.min(max, TRACK_W + 5 + sliderText(d, s));
+			case TEXT -> Math.min(max, 72);
+			case LINK -> d.width("Edit", false) + 12;
+		};
+	}
+
+	private static int sliderText(Draw d, Setting s) {
+		return Math.max(18, d.width(s.display(), false));
+	}
+
+	/** Draws a setting's control ending at {@code right}, centred on {@code cy}, and makes it clickable. Returns its left edge. */
+	private int control(Draw d, Setting s, int right, int cy, int max, Theme t) {
+		int w = controlWidth(d, s, max), x = right - w;
+		boolean locked = s.readOnly;
 		switch (s.kind) {
 			case TOGGLE -> {
-				int px = cx + cw - 20, py = cy - 5;
-				boolean hover = within(mx, my, px - 3, py - 3, px + 23, py + 13);
-				pill(d, px, py, approach("opt:" + System.identityHashCode(s), s.getBoolean() ? 1f : 0f), accent, hover);
-				if (!s.readOnly) hit(px - 3, py - 4, px + 23, py + 14, c -> s.toggle(), null);
+				boolean hover = !locked && over(x - 3, cy - 9, right + 3, cy + 9);
+				toggle(d, x, cy - 6, approach("s" + System.identityHashCode(s), s.getBoolean() ? 1 : 0), hover);
+				if (locked) d.fill(x - 1, cy - 7, right + 1, cy + 7, 0x80202028);
+				else hit(x - 3, cy - 9, right + 3, cy + 9, c -> s.toggle(), null);
 			}
 			case CYCLE -> {
-				int y0 = cy - 7;
-				boolean hover = within(mx, my, cx, y0, cx + cw, y0 + 14);
-				d.fill(cx, y0, cx + cw, y0 + 14, 0x40000000);
-				outline(d, cx, y0, cw, 14, hover ? 0x60FFFFFF : 0x30FFFFFF);
-				boolean left = mx < cx + cw / 2;
-				chevronLeft(d, cx + 4, cy, hover && left ? TEXT : FAINT);
-				chevronRight(d, cx + cw - 6, cy, hover && !left ? TEXT : FAINT);
-				String value = fit(d, s.display(), cw - 20);
-				d.text(value, cx + (cw - d.width(value, false)) / 2, y0 + 3, withAlpha(TEXT, alpha), false, false);
-				if (!s.readOnly) {
-					hit(cx, y0, cx + cw / 2, y0 + 14, c -> s.cycle(c.button == 1 ? 1 : -1), List.of("Click: previous. Right-click: next."));
-					hit(cx + cw / 2, y0, cx + cw, y0 + 14, c -> s.cycle(c.button == 1 ? -1 : 1), List.of("Click: next. Right-click: previous."));
-				}
+				String label = fit(d, s.display(), w - 10);
+				choice(d, x, cy, w, label, locked ? FAINT : t.light(), locked, c -> s.cycle(c.button == 1 ? -1 : 1),
+						List.of(s.display(), "Click for the next one, right-click for the one before."));
+			}
+			case ACTION -> choice(d, x, cy, w, fit(d, s.display(), w - 10), locked ? FAINT : 0xFFFFFFFF, locked, c -> s.runAction(), null);
+			case LINK -> {
+				String value = s.display();
+				choice(d, x, cy, w, "Edit", 0xFFFFFFFF, false, c -> {
+					Impl impl = implOf(s);
+					if (impl != null) host.openInMod(impl);
+				}, List.of(value.isEmpty() ? "Edited in " + s.mod.name + "'s own menu" : "Now: " + value,
+						"Colours, keys, lists and positions open in " + s.mod.name + "'s own menu. You come back after."));
 			}
 			case SLIDER -> {
-				String value = s.display();
-				int vw = 26;
-				int tx0 = cx, tx1 = cx + cw - vw - 4;
+				int tw = sliderText(d, s), x0 = right - TRACK_W, x1 = right;
 				double v = s.getNumber();
-				double frac = s.max > s.min && !Double.isNaN(v) ? (v - s.min) / (s.max - s.min) : 0;
-				frac = Math.max(0, Math.min(1, frac));
-				int knob = tx0 + (int) Math.round(frac * (tx1 - tx0));
-				boolean hover = within(mx, my, tx0 - 2, cy - 6, tx1 + 2, cy + 6) || dragging == s;
-				d.fill(tx0, cy - 1, tx1, cy + 1, TRACK);
-				d.fill(tx0, cy - 1, knob, cy + 1, withAlpha(accent, alpha));
-				d.fill(knob - 1, cy - 5, knob + 2, cy + 5, hover ? 0xFFFFFFFF : 0xFFD8DDE3);
-				d.text(fit(d, value, vw), cx + cw - d.width(fit(d, value, vw), false), cy - 4, withAlpha(TEXT, alpha), false, false);
-				if (!s.readOnly) {
-					hit(tx0 - 3, cy - 7, tx1 + 3, cy + 7, c -> {
+				double frac = s.max > s.min && !Double.isNaN(v) ? clamp((v - s.min) / (s.max - s.min), 0, 1) : 0;
+				boolean hover = !locked && over(x0 - 2, cy - 7, x1 + 2, cy + 7) || dragging == s;
+				outline(d, x0, cy - 3, TRACK_W, 6, BLACK);
+				d.fill(x0 + 1, cy - 2, x1 - 1, cy + 2, 0xFF33333F);
+				int knob = x0 + (int) Math.round(frac * (TRACK_W - 6));
+				d.fill(x0 + 1, cy - 2, Math.max(x0 + 1, knob), cy + 2, locked ? FAINT : t.mid());
+				d.fill(knob, cy - 5, knob + 6, cy + 5, BLACK);
+				d.fill(knob + 1, cy - 4, knob + 5, cy + 4, locked ? FAINT : hover ? t.light() : 0xFFFFFFFF);
+				String value = fit(d, s.display(), Math.max(tw, w - TRACK_W - 5));
+				d.text(value, x0 - 5 - d.width(value, false), cy - 4, locked ? FAINT : t.light(), false, false);
+				if (!locked) {
+					hit(x0 - 3, cy - 7, x1 + 3, cy + 7, c -> {
 						dragging = s;
-						dragX0 = tx0;
-						dragW = tx1 - tx0;
+						dragX0 = x0 + 3;
+						dragW = TRACK_W - 6;
 						slide(c.x);
 					}, List.of(s.formatNumber(s.min) + " to " + s.formatNumber(s.max)));
 				}
 			}
 			case TEXT -> {
-				int y0 = cy - 7;
-				boolean edit = editing == s;
-				boolean hover = within(mx, my, cx, y0, cx + cw, y0 + 14);
-				d.fill(cx, y0, cx + cw, y0 + 14, 0x50000000);
-				outline(d, cx, y0, cw, 14, edit ? withAlpha(GOLD, 0xD0) : hover ? 0x60FFFFFF : 0x30FFFFFF);
-				String value = edit ? tail(d, editField.text(), cw - 8) : fit(d, s.display(), cw - 8);
-				d.text(value, cx + 4, y0 + 3, withAlpha(edit ? 0xFFFFFFFF : TEXT, alpha), false, false);
+				int y = cy - 7;
+				boolean edit = editing == s, hover = !locked && over(x, y, right, y + 14);
+				outline(d, x, y, w, 14, edit ? t.mid() : hover ? 0xFF5D5A6B : BLACK);
+				d.fill(x + 1, y + 1, right - 1, y + 13, 0xFF0C0C12);
+				String value = edit ? tail(d, editField.text(), w - 10) : fit(d, s.display(), w - 8);
+				d.text(value, x + 4, y + 3, locked ? FAINT : edit ? 0xFFFFFFFF : TEXT, false, false);
 				if (edit && caretOn()) {
-					int caret = cx + 4 + d.width(value, false) + 1;
-					d.fill(caret, y0 + 2, caret + 1, y0 + 12, 0xFFFFFFFF);
+					int caret = x + 4 + d.width(value, false) + 1;
+					d.fill(caret, y + 2, caret + 1, y + 12, 0xFFFFFFFF);
 				}
-				if (!s.readOnly) hit(cx, y0, cx + cw, y0 + 14, c -> startEdit(s), List.of("Click to type. Enter keeps it, Esc cancels."));
-			}
-			case ACTION -> {
-				String label = fit(d, s.display(), cw - 10);
-				int bw = Math.min(cw, d.width(label, false) + 12);
-				int bx = cx + cw - bw, y0 = cy - 7;
-				boolean hover = within(mx, my, bx, y0, bx + bw, y0 + 14);
-				d.fill(bx, y0, bx + bw, y0 + 14, withAlpha(accent, hover ? 0x60 : 0x30));
-				outline(d, bx, y0, bw, 14, withAlpha(accent, 0xB0));
-				d.text(label, bx + 6, y0 + 3, hover ? 0xFFFFFFFF : TEXT, false, false);
-				if (!s.readOnly) hit(bx, y0, bx + bw, y0 + 14, c -> s.runAction(), null);
-			}
-			case LINK -> {
-				String label = "Edit in mod";
-				int lw = d.width(label, false) + 10;
-				int bx = cx + cw - lw, y0 = cy - 7;
-				boolean hover = within(mx, my, bx, y0, bx + lw, y0 + 14);
-				String value = s.display();
-				if (!value.isEmpty()) {
-					String shown = fit(d, value, bx - cx - 4);
-					d.text(shown, bx - 4 - d.width(shown, false), y0 + 3, FAINT, false, false);
-				}
-				d.text(label, bx, y0 + 3, hover ? TEXT : DIM, false, false);
-				chevronRight(d, bx + lw - 5, cy, hover ? TEXT : DIM);
-				hit(bx, y0, bx + lw, y0 + 14, c -> host.openInMod(implOf(s)), List.of("Colours, keybinds, lists and positions are edited in the mod's own menu."));
+				if (!locked) hit(x, y, right, y + 14, c -> startEdit(s), List.of("Click to type. Enter keeps it, Esc cancels."));
 			}
 		}
+		return x;
+	}
+
+	private void choice(Draw d, int x, int cy, int w, String label, int ink, boolean locked, Consumer<Click> action, List<String> tip) {
+		int y = cy - 7;
+		block(d, x, y, w, 14, !locked && over(x, y, x + w, y + 14) ? 0xFF484856 : 0xFF33333F);
+		d.text(label, x + (w - d.width(label, false) + 1) / 2, y + 3, ink, false, false);
+		if (!locked) hit(x, y, x + w, y + 14, action, tip);
 	}
 
 	private Impl implOf(Setting s) {
@@ -1028,162 +1244,160 @@ public final class HubView {
 		return null;
 	}
 
-	// ---- mod chooser --------------------------------------------------------------------------
-
-	private void drawChooser(Draw d, int mx, int my) {
-		Feature feature = choosing;
-		d.fill(wx, wy, wx + ww, wy + wh, 0xB0000000);
-		int pw = Math.min(300, ww - 40);
-		String who = names(feature.impls) + (feature.impls.size() == 2 ? " both have this." : " all have this.");
-		List<String> intro = wrap(d, who + " Pick the one that runs it; the other" + (feature.impls.size() == 2 ? " gets" : "s get") + " switched off.", pw - 20);
-		int optH = 34;
-		int ph = 24 + intro.size() * 10 + 6 + feature.impls.size() * (optH + 4) + 22;
-		int px = wx + (ww - pw) / 2, py = wy + (wh - ph) / 2;
-		d.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF000000);
-		d.gradient(px, py, px + pw, py + ph, 0xFF20252D, 0xFF12151A);
-		outline(d, px, py, pw, ph, withAlpha(GOLD, 0x70));
-		d.fill(px, py, px + pw, py + 2, GOLD);
-		hit(wx, wy, wx + ww, wy + wh, c -> choosing = null, null);
-		hit(px, py, px + pw, py + ph, c -> {}, null);
-
-		d.text(fit(d, "Who should run " + feature.title + "?", pw - 20), px + 10, py + 9, TEXT, true, true);
-		int y = py + 22;
-		for (String line : intro) {
-			d.text(line, px + 10, y, DIM, false, false);
-			y += 10;
-		}
-		y += 6;
-		for (Impl impl : feature.impls) {
-			int ox = px + 10, ow = pw - 20;
-			boolean hover = within(mx, my, ox, y, ox + ow, y + optH);
-			d.fill(ox, y, ox + ow, y + optH, hover ? withAlpha(impl.mod.color, 0x30) : 0x14FFFFFF);
-			outline(d, ox, y, ow, optH, hover ? withAlpha(impl.mod.color, 0xD0) : 0x28FFFFFF);
-			d.fill(ox, y, ox + 3, y + optH, impl.mod.color);
-			d.text(impl.mod.name, ox + 9, y + 5, lerp(impl.mod.color, 0xFFFFFFFF, 0.25f), true, true);
-			int nx = ox + 9 + d.width(impl.mod.name, true) + 6;
-			if (impl.isOn()) d.text("on now", nx, y + 5, 0xFF7CDB6A, false, false);
-			String what = impl.description.isEmpty() ? impl.where() : firstSentence(impl.description);
-			d.text(fit(d, what, ow - 30), ox + 9, y + 15, hover ? TEXT : DIM, false, false);
-			d.text(fit(d, impl.where(), ow - 30), ox + 9, y + 24, FAINT, false, false);
-			chevronRight(d, ox + ow - 9, y + optH / 2, hover ? 0xFFFFFFFF : DIM);
-			hit(ox, y, ox + ow, y + optH, c -> {
-				feature.use(impl);
-				choosing = null;
-			}, null);
-			y += optH + 4;
-		}
-		String cancel = "Cancel";
-		int cw = d.width(cancel, false) + 16;
-		int cx = px + pw - 10 - cw, cy = py + ph - 19;
-		boolean hover = within(mx, my, cx, cy, cx + cw, cy + 14);
-		d.fill(cx, cy, cx + cw, cy + 14, hover ? 0x30FFFFFF : 0x18FFFFFF);
-		outline(d, cx, cy, cw, 14, 0x40FFFFFF);
-		d.text(cancel, cx + 8, cy + 3, hover ? TEXT : DIM, false, false);
-		hit(cx, cy, cx + cw, cy + 14, c -> choosing = null, null);
+	/** A raised button with a centred label. */
+	private void button(Draw d, int x, int y, int w, int h, String label, int color, int ink, Runnable action, List<String> tip) {
+		boolean hover = over(x, y, x + w, y + h);
+		block(d, x, y, w, h, hover ? lerp(color, 0xFFFFFFFF, 0.18f) : color);
+		String shown = fit(d, label, w - 6);
+		d.text(shown, x + (w - d.width(shown, false) + 1) / 2, y + (h - 8) / 2, ink, false, true);
+		hit(x, y, x + w, y + h, c -> action.run(), tip);
 	}
 
-	// ---- popups: right-click menu, move picker, changes, backups -----------------------------
-
-	private void openMenu(Feature feature, Click c) {
-		closePopups();
-		menuFor = feature;
-		menuX = (int) c.x;
-		menuY = (int) c.y;
+	/** A small button in a popup, with its right edge at {@code right}. Returns its left edge. */
+	private int button(Draw d, int right, int y, String label, int color, Runnable action, List<String> tip) {
+		int w = d.width(label, false) + 14;
+		button(d, right - w, y, w, 14, label, BUTTON, color, action, tip);
+		return right - w;
 	}
 
-	private void drawMenu(Draw d, int mx, int my) {
+	// ==========================================================================================
+	// Popups: More, right-click menu, mods, move picker, changes, backups
+	// ==========================================================================================
+
+	private record Choice(String label, int color, Runnable action) {}
+
+	private void drawMore(Draw d) {
+		List<Choice> items = new ArrayList<>();
+		int broken = broken();
+		String mods = broken == 0 ? "Mods" : broken == 1 ? "Mods (1 has a problem)" : "Mods (" + broken + " have problems)";
+		items.add(new Choice(mods, broken > 0 ? RED : TEXT, () -> show(Popup.MODS)));
+		int changes = History.size();
+		items.add(new Choice(changes == 0 ? "Changes" : "Changes (" + changes + ")", TEXT, () -> show(Popup.CHANGES)));
+		items.add(new Choice("Backups", TEXT, () -> show(Popup.BACKUPS)));
+		items.add(new Choice("Change key", TEXT, host::openKeyBinds));
+		items.add(new Choice("Donate", TEXT, () -> host.openLink(Hub.DONATE_URL)));
+		drawChoices(d, "v" + host.version(), FAINT, items, menuAnchorX, menuAnchorY, true, theme());
+	}
+
+	private void drawMenu(Draw d) {
 		Feature f = menuFor;
-		List<String> labels = new ArrayList<>();
-		List<Runnable> actions = new ArrayList<>();
+		List<Choice> items = new ArrayList<>();
 		boolean fav = Prefs.isFavourite(f);
-		labels.add(fav ? "Remove from favourites" : "Add to favourites");
-		actions.add(() -> {
+		items.add(new Choice(fav ? "Remove from favourites" : "Add to favourites", TEXT, () -> {
 			Prefs.setFavourite(f, !fav);
 			say(fav ? "Took " + f.title + " out of favourites." : "Added " + f.title + " to favourites.");
-		});
-		if (f.merged() && f.hasToggle()) {
-			labels.add("Pick which mod runs it...");
-			actions.add(() -> choosing = f);
+		}));
+		if (hasIsland(f)) {
+			boolean open = isOpen(f);
+			items.add(new Choice(open ? "Close its island" : "Open its island", TEXT, () -> toggleIsland(f)));
 		}
-		labels.add("Move to another category...");
-		actions.add(() -> {
-			moving = f;
-			moveTopic = f.place.topic();
-			moveScroll = 0;
-			moveSubScroll = 0;
-		});
+		items.add(new Choice("Move to another category...", TEXT, () -> move(f)));
 		if (Prefs.isMoved(f)) {
 			String home = f.autoPlace.topic().name + " > " + f.autoPlace.sub().name;
-			labels.add("Put back in " + home);
-			actions.add(() -> {
+			items.add(new Choice("Put back in " + home, TEXT, () -> {
 				Prefs.move(f, null);
 				say("Put " + f.title + " back in " + home + ".");
-			});
+			}));
 		}
 		for (Impl impl : f.impls) {
-			labels.add("Open in " + impl.mod.name + "'s menu");
-			actions.add(() -> host.openInMod(impl));
+			if (!impl.mod.id.equals(Hub.MOD_ID)) items.add(new Choice("Open in " + impl.mod.name + "'s menu", TEXT, () -> host.openInMod(impl)));
 		}
+		drawChoices(d, f.title, 0xFFFFFFFF, items, menuX, menuY, false, theme(f));
+	}
 
-		int rowH = 13;
-		int w = d.width(f.title, true) + 16;
-		for (String label : labels) w = Math.max(w, d.width(label, false) + 16);
-		w = Math.min(w, ww - 20);
-		int h = 15 + labels.size() * rowH + 3;
-		int x = Math.max(wx + 4, Math.min(menuX, wx + ww - 4 - w));
-		int y = Math.max(wy + 4, Math.min(menuY, wy + wh - 4 - h));
-		hit(wx - 4000, wy - 4000, wx + ww + 4000, wy + wh + 4000, c -> menuFor = null, null);
-		d.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF000000);
-		d.gradient(x, y, x + w, y + h, 0xFF232830, 0xFF15181D);
-		outline(d, x, y, w, h, withAlpha(f.main().mod.color, 0x90));
+	/** A small list at a point (or with its right edge there), closed by clicking anywhere else. */
+	private void drawChoices(Draw d, String title, int titleColor, List<Choice> items, int atX, int atY, boolean toLeft, Theme t) {
+		int rowH = 14, w = d.width(title, false) + 16;
+		for (Choice item : items) w = Math.max(w, d.width(item.label, false) + 16);
+		w = Math.min(w, sw - 16);
+		int h = 15 + items.size() * rowH + 3;
+		int x = Math.max(6, Math.min(toLeft ? atX - w : atX, sw - 6 - w)), y = Math.max(6, Math.min(atY, sh - 6 - h));
+		hit(0, 0, sw, sh, c -> closePopups(), null);
+		frame(d, x, y, w, h, t.mid());
 		hit(x, y, x + w, y + h, c -> {}, null);
-		d.text(fit(d, f.title, w - 12), x + 6, y + 4, TEXT, true, false);
+		d.text(fit(d, title, w - 12), x + 6, y + 4, titleColor, false, false);
 		d.fill(x + 4, y + 14, x + w - 4, y + 15, 0x30FFFFFF);
 		int ry = y + 16;
-		for (int i = 0; i < labels.size(); i++) {
-			boolean hover = within(mx, my, x + 1, ry, x + w - 1, ry + rowH);
-			if (hover) d.fill(x + 1, ry, x + w - 1, ry + rowH, withAlpha(GOLD, 0x30));
-			d.text(fit(d, labels.get(i), w - 12), x + 6, ry + 3, hover ? 0xFFFFFFFF : 0xFFC9CED6, false, false);
-			Runnable action = actions.get(i);
-			hit(x + 1, ry, x + w - 1, ry + rowH, c -> {
-				menuFor = null;
-				action.run();
+		for (Choice item : items) {
+			boolean hover = over(x, ry, x + w, ry + rowH);
+			if (hover) fadeRight(d, x, ry, x + w, ry + rowH, t.dark(), WINDOW);
+			d.text(fit(d, item.label, w - 12), x + 6, ry + 3, hover ? 0xFFFFFFFF : item.color, false, false);
+			hit(x, ry, x + w, ry + rowH, c -> {
+				closePopups();
+				item.action.run();
 			}, null);
 			ry += rowH;
 		}
 	}
 
+	private static void frame(Draw d, int x, int y, int w, int h, int accent) {
+		d.fill(x + 4, y + 4, x + w + 6, y + h + 6, 0x73000000);
+		outline(d, x - 2, y - 2, w + 4, h + 4, accent);
+		outline(d, x - 1, y - 1, w + 2, h + 2, BLACK);
+		d.fill(x, y, x + w, y + h, WINDOW);
+	}
+
 	/** The dark backdrop and frame every centred popup shares. Clicking outside it closes it. */
 	private void popupFrame(Draw d, int px, int py, int pw, int ph, int accent) {
-		d.fill(wx, wy, wx + ww, wy + wh, 0xB0000000);
-		d.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF000000);
-		d.gradient(px, py, px + pw, py + ph, 0xFF20252D, 0xFF12151A);
-		outline(d, px, py, pw, ph, withAlpha(accent, 0x70));
+		d.fill(0, 0, sw, sh, 0x90000000);
+		frame(d, px, py, pw, ph, accent);
 		d.fill(px, py, px + pw, py + 2, accent);
-		hit(wx - 4000, wy - 4000, wx + ww + 4000, wy + wh + 4000, c -> closePopups(), null);
+		hit(0, 0, sw, sh, c -> closePopups(), null);
 		hit(px, py, px + pw, py + ph, c -> {}, null);
 	}
 
-	/** A small button with its right edge at {@code right}. Returns its left edge. */
-	private int button(Draw d, int right, int y, String label, int color, int mx, int my, Runnable action, List<String> tip) {
-		int bw = d.width(label, false) + 14;
-		int x = right - bw;
-		boolean hover = within(mx, my, x, y, right, y + 14);
-		d.fill(x, y, right, y + 14, hover ? withAlpha(color, 0x48) : withAlpha(color, 0x20));
-		outline(d, x, y, bw, 14, withAlpha(color, hover ? 0xD0 : 0x70));
-		d.text(label, x + 7, y + 3, hover ? 0xFFFFFFFF : lerp(color, 0xFFFFFFFF, 0.3f), false, false);
-		hit(x, y, right, y + 14, c -> action.run(), tip);
-		return x;
+	private static void panel(Draw d, int x, int y, int w, int h) {
+		outline(d, x, y, w, h, BLACK);
+		d.fill(x + 1, y + 1, x + w - 1, y + h - 1, INSET);
 	}
 
-	private void drawMove(Draw d, int mx, int my) {
+	/** Every mod it reads, any trouble reading one, and a click to see only that mod's features. */
+	private void drawMods(Draw d) {
+		int rowH = 24;
+		int pw = Math.min(300, sw - 40);
+		int ph = Math.min(sh - 30, 60 + (lib().mods.size() + 1) * rowH);
+		int px = (sw - pw) / 2, py = (sh - ph) / 2;
+		popupFrame(d, px, py, pw, ph, GOLD);
+		d.text("Mods", px + 10, py + 8, 0xFFFFFFFF, false, true);
+		d.text(fit(d, "Click one to see only its features.", pw - 20), px + 10, py + 19, DIM, false, false);
+		int top = py + 32, bottom = py + ph - 24;
+		panel(d, px + 8, top, pw - 16, bottom - top);
+		popupViewH = bottom - top;
+		popupContentH = (lib().mods.size() + 1) * rowH + 4;
+		popupScroll = clamp(popupScroll, 0, Math.max(0, popupContentH - popupViewH));
+		clip(d, px + 9, top + 1, px + pw - 9, bottom - 1);
+		int y = top + 2 - (int) popupScroll;
+		List<ModEntry> mods = new ArrayList<>();
+		mods.add(null);
+		mods.addAll(lib().mods);
+		for (ModEntry mod : mods) {
+			boolean current = mod == modFilter, hover = over(px + 9, y, px + pw - 9, y + rowH);
+			if (current || hover) d.fill(px + 9, y, px + pw - 9, y + rowH, current ? 0x30F0B03C : 0x14FFFFFF);
+			int x = px + 14;
+			if (mod != null) d.fill(x, y + 5, x + 3, y + rowH - 5, mod.problem != null ? RED : mod.color);
+			d.text(fit(d, mod == null ? "Every mod" : mod.name, pw - 40), x + 8, y + 3, current ? GOLD_BRIGHT : 0xFFFFFFFF, false, false);
+			String info = mod == null ? features(lib().features.size()) : mod.problem != null ? "Problem: " + mod.problem
+					: features(lib().count(mod)) + (mod.source.isEmpty() || mod.id.equals(Hub.MOD_ID) ? "" : ", read through " + mod.source);
+			d.text(fit(d, info, pw - 40), x + 8, y + 13, mod != null && mod.problem != null ? 0xFFFFB3A8 : FAINT, false, false);
+			hit(px + 9, y, px + pw - 9, y + rowH, c -> {
+				closePopups();
+				filter(mod);
+			}, mod != null && mod.problem != null ? List.of(mod.name, mod.problem) : null);
+			y += rowH;
+		}
+		endClip(d);
+		if (popupContentH > popupViewH) scrollbar(d, px + pw - 12, top + 1, popupViewH - 2, popupScroll, popupContentH, GOLD);
+		button(d, px + pw - 10, py + ph - 19, "Close", TEXT, this::closePopups, null);
+	}
+
+	private void drawMove(Draw d) {
 		Feature f = moving;
 		int rowH = 13;
-		int pw = Math.min(380, ww - 40);
-		int ph = Math.min(wh - 30, 62 + Topics.ALL.size() * rowH);
-		int px = wx + (ww - pw) / 2, py = wy + (wh - ph) / 2;
+		int pw = Math.min(380, sw - 40);
+		int ph = Math.min(sh - 30, 62 + Theme.ORDER.size() * rowH);
+		int px = (sw - pw) / 2, py = (sh - ph) / 2;
 		popupFrame(d, px, py, pw, ph, GOLD);
-		d.text(fit(d, "Move " + f.title, pw - 20), px + 10, py + 8, TEXT, true, true);
+		d.text(fit(d, "Move " + f.title, pw - 20), px + 10, py + 8, 0xFFFFFFFF, false, true);
 		String now = "Now in " + f.place.topic().name + " > " + f.place.sub().name + ". Pick where it belongs.";
 		d.text(fit(d, now, pw - 20), px + 10, py + 19, DIM, false, false);
 
@@ -1196,15 +1410,15 @@ public final class HubView {
 		panel(d, rightX, top, rightW, bottom - top);
 
 		// Topics on the left
-		moveScroll = clamp(moveScroll, 0, Math.max(0, Topics.ALL.size() * rowH + 4 - moveViewH));
+		moveScroll = clamp(moveScroll, 0, Math.max(0, Theme.ORDER.size() * rowH + 4 - moveViewH));
 		clip(d, leftX + 1, top + 1, leftX + leftW - 1, bottom - 1);
 		int y = top + 2 - (int) moveScroll;
-		for (Topic t : Topics.ALL) {
+		for (Topic t : Theme.ORDER) {
 			boolean selected = t == moveTopic;
-			boolean hover = within(mx, my, leftX + 1, y, leftX + leftW - 1, y + rowH) && insideClip(mx, my);
-			if (selected) d.fill(leftX + 1, y, leftX + leftW - 1, y + rowH, withAlpha(t.color, 0x38));
+			boolean hover = over(leftX + 1, y, leftX + leftW - 1, y + rowH);
+			if (selected) d.fill(leftX + 1, y, leftX + leftW - 1, y + rowH, Theme.of(t).dark());
 			else if (hover) d.fill(leftX + 1, y, leftX + leftW - 1, y + rowH, 0x16FFFFFF);
-			d.fill(leftX + 5, y + 4, leftX + 9, y + 8, t.color);
+			d.fill(leftX + 5, y + 4, leftX + 9, y + 8, Theme.of(t).mid());
 			int col = selected ? 0xFFFFFFFF : hover ? TEXT : 0xFFC9CED6;
 			d.text(fit(d, t.name, leftW - 18), leftX + 13, y + 3, col, false, selected);
 			hit(leftX + 1, y, leftX + leftW - 1, y + rowH, c -> {
@@ -1214,7 +1428,7 @@ public final class HubView {
 			y += rowH;
 		}
 		endClip(d);
-		int leftH = Topics.ALL.size() * rowH + 4;
+		int leftH = Theme.ORDER.size() * rowH + 4;
 		if (leftH > moveViewH) scrollbar(d, leftX + leftW - 4, top + 1, moveViewH - 2, moveScroll, leftH, GOLD);
 
 		// Its subcategories on the right
@@ -1225,15 +1439,15 @@ public final class HubView {
 		for (Topic.Sub s : subs) {
 			boolean current = f.place.topic() == moveTopic && f.place.sub() == s;
 			boolean home = f.autoPlace.topic() == moveTopic && f.autoPlace.sub() == s;
-			boolean hover = within(mx, my, rightX + 1, y, rightX + rightW - 1, y + rowH) && insideClip(mx, my);
-			if (hover) d.fill(rightX + 1, y, rightX + rightW - 1, y + rowH, withAlpha(moveTopic.color, 0x30));
+			boolean hover = over(rightX + 1, y, rightX + rightW - 1, y + rowH);
+			if (hover) d.fill(rightX + 1, y, rightX + rightW - 1, y + rowH, Theme.of(moveTopic).dark());
 			String tag = current ? "here now" : home ? "where it started" : "";
 			int tw = tag.isEmpty() ? 0 : d.width(tag, false) + 6;
 			d.text(fit(d, s.name, rightW - 12 - tw), rightX + 6, y + 3, current ? GOLD_BRIGHT : hover ? 0xFFFFFFFF : TEXT, false, current);
 			if (!tag.isEmpty()) d.text(tag, rightX + rightW - 4 - tw + 2, y + 3, current ? GOLD : FAINT, false, false);
 			Topics.Place place = new Topics.Place(moveTopic, s);
 			hit(rightX + 1, y, rightX + rightW - 1, y + rowH, c -> {
-				moving = null;
+				closePopups();
 				if (current) return;
 				Prefs.move(f, home ? null : place);
 				say("Moved " + f.title + " to " + place.topic().name + " > " + place.sub().name + ".");
@@ -1245,10 +1459,10 @@ public final class HubView {
 		if (rightH > moveViewH) scrollbar(d, rightX + rightW - 4, top + 1, moveViewH - 2, moveSubScroll, rightH, GOLD);
 
 		int by = py + ph - 19;
-		int left = button(d, px + pw - 10, by, "Cancel", DIM, mx, my, () -> moving = null, null);
+		int left = button(d, px + pw - 10, by, "Cancel", TEXT, this::closePopups, null);
 		if (Prefs.isMoved(f)) {
-			button(d, left - 4, by, "Put it back", GOLD, mx, my, () -> {
-				moving = null;
+			button(d, left - 4, by, "Put it back", GOLD, () -> {
+				closePopups();
 				Prefs.move(f, null);
 				say("Put " + f.title + " back where it started.");
 			}, List.of("Back to " + f.autoPlace.topic().name + " > " + f.autoPlace.sub().name));
@@ -1256,14 +1470,14 @@ public final class HubView {
 		d.text("Your moves are kept in config/oneforall", px + 10, by + 3, FAINT, false, false);
 	}
 
-	private void drawChanges(Draw d, int mx, int my) {
-		int pw = Math.min(400, ww - 40);
-		int ph = Math.min(wh - 30, 270);
-		int px = wx + (ww - pw) / 2, py = wy + (wh - ph) / 2;
+	private void drawChanges(Draw d) {
+		int pw = Math.min(400, sw - 40);
+		int ph = Math.min(sh - 30, 270);
+		int px = (sw - pw) / 2, py = (sh - ph) / 2;
 		popupFrame(d, px, py, pw, ph, GOLD);
 		List<History.Change> changes = new ArrayList<>(History.all());
 		java.util.Collections.reverse(changes);
-		d.text("Changes this session", px + 10, py + 8, TEXT, true, true);
+		d.text("Changes this session", px + 10, py + 8, 0xFFFFFFFF, false, true);
 		String count = changes.size() + (changes.size() == 1 ? " change" : " changes");
 		d.text(count, px + pw - 10 - d.width(count, false), py + 8, FAINT, false, false);
 		d.text(fit(d, "Undo puts a setting back how it was. Ctrl+Z undoes the last one.", pw - 20), px + 10, py + 19, DIM, false, false);
@@ -1282,11 +1496,11 @@ public final class HubView {
 			if (y + rowH >= top && y <= bottom) {
 				Setting s = change.setting;
 				int x = px + 12;
-				boolean hover = within(mx, my, px + 9, y, px + pw - 9, y + rowH) && insideClip(mx, my);
+				boolean hover = over(px + 9, y, px + pw - 9, y + rowH);
 				if (hover) d.fill(px + 9, y, px + pw - 9, y + rowH, 0x12FFFFFF);
 				d.fill(x, y + 3, x + 2, y + rowH - 3, s.mod.color);
 				int right = px + pw - 14;
-				int bl = button(d, right, y + 4, "Undo", GOLD, mx, my, () -> {
+				int bl = button(d, right, y + 4, "Undo", GOLD, () -> {
 					boolean ok = History.undo(change, lib().mods);
 					say(ok ? "Put " + settingLabel(s) + " back to " + change.beforeText + "." : "Couldn't undo " + settingLabel(s) + ".");
 				}, null);
@@ -1305,9 +1519,9 @@ public final class HubView {
 		if (popupContentH > popupViewH) scrollbar(d, px + pw - 12, top + 1, popupViewH - 2, popupScroll, popupContentH, GOLD);
 
 		int by = py + ph - 19;
-		int left = button(d, px + pw - 10, by, "Close", DIM, mx, my, () -> showChanges = false, null);
+		int left = button(d, px + pw - 10, by, "Close", TEXT, this::closePopups, null);
 		if (!changes.isEmpty()) {
-			left = button(d, left - 4, by, confirmUndoAll ? "Sure? Undo all" : "Undo all", RED, mx, my, () -> {
+			left = button(d, left - 4, by, confirmUndoAll ? "Sure? Undo all" : "Undo all", RED, () -> {
 				if (!confirmUndoAll) {
 					confirmUndoAll = true;
 					return;
@@ -1317,21 +1531,21 @@ public final class HubView {
 				History.undoAll(lib().mods);
 				say("Undid " + n + (n == 1 ? " change." : " changes."));
 			}, List.of("Puts every setting above back how it was."));
-			button(d, left - 4, by, "Undo last", GOLD, mx, my, this::undoLast, List.of("Ctrl+Z does this too."));
+			button(d, left - 4, by, "Undo last", GOLD, this::undoLast, List.of("Ctrl+Z does this too."));
 		}
 	}
 
-	private void drawBackups(Draw d, int mx, int my) {
+	private void drawBackups(Draw d) {
 		if (backupList == null) refreshBackups();
-		int pw = Math.min(400, ww - 40);
-		int ph = Math.min(wh - 30, 280);
-		int px = wx + (ww - pw) / 2, py = wy + (wh - ph) / 2;
+		int pw = Math.min(400, sw - 40);
+		int ph = Math.min(sh - 30, 280);
+		int px = (sw - pw) / 2, py = (sh - ph) / 2;
 		popupFrame(d, px, py, pw, ph, GOLD);
-		d.text("Config backups", px + 10, py + 8, TEXT, true, true);
+		d.text("Config backups", px + 10, py + 8, 0xFFFFFFFF, false, true);
 		int y = py + 21;
 		if (!Backups.available()) {
 			d.text("Backups aren't available here.", px + 10, y, DIM, false, false);
-			button(d, px + pw - 10, py + ph - 19, "Close", DIM, mx, my, () -> showBackups = false, null);
+			button(d, px + pw - 10, py + ph - 19, "Close", TEXT, this::closePopups, null);
 			return;
 		}
 		String intro = "Zips of your Skyblock mods' config files, in " + Backups.folderText()
@@ -1351,7 +1565,7 @@ public final class HubView {
 		if (pendingCache != null) {
 			d.fill(px + 8, y, px + pw - 8, y + 16, withAlpha(GOLD, 0x28));
 			String text = "Restoring " + pretty(pendingCache) + " next time Minecraft starts.";
-			int cl = button(d, px + pw - 10, y + 1, "Cancel", DIM, mx, my, () -> {
+			int cl = button(d, px + pw - 10, y + 1, "Cancel", DIM, () -> {
 				try {
 					Backups.cancelRestore();
 					say("Restore cancelled.");
@@ -1374,10 +1588,10 @@ public final class HubView {
 		int ry = top + 2 - (int) popupScroll;
 		for (Backups.Backup b : backupList) {
 			if (ry + rowH >= top && ry <= bottom) {
-				boolean hover = within(mx, my, px + 9, ry, px + pw - 9, ry + rowH) && insideClip(mx, my);
+				boolean hover = over(px + 9, ry, px + pw - 9, ry + rowH);
 				if (hover) d.fill(px + 9, ry, px + pw - 9, ry + rowH, 0x12FFFFFF);
 				boolean confirming = b.name().equals(confirmRestore);
-				int bl = button(d, px + pw - 14, ry + 2, confirming ? "Sure? Click again" : "Restore", confirming ? RED : GOLD, mx, my, () -> {
+				int bl = button(d, px + pw - 14, ry + 2, confirming ? "Sure? Click again" : "Restore", confirming ? RED : GOLD, () -> {
 					if (!b.name().equals(confirmRestore)) {
 						confirmRestore = b.name();
 						return;
@@ -1403,8 +1617,8 @@ public final class HubView {
 		if (popupContentH > popupViewH) scrollbar(d, px + pw - 12, top + 1, popupViewH - 2, popupScroll, popupContentH, GOLD);
 
 		int by = py + ph - 19;
-		int left = button(d, px + pw - 10, by, "Close", DIM, mx, my, () -> showBackups = false, null);
-		button(d, left - 4, by, "Back up now", GOLD, mx, my, () -> {
+		int left = button(d, px + pw - 10, by, "Close", TEXT, this::closePopups, null);
+		button(d, left - 4, by, "Back up now", GOLD, () -> {
 			try {
 				String name = Backups.create(modIds(), false);
 				say("Backed up to " + Backups.folderText() + "/" + name);
@@ -1462,38 +1676,19 @@ public final class HubView {
 		say(ok ? "Undid " + what + "." : "Couldn't undo " + what + ".");
 	}
 
-	/** A five-point star, 7 x 7. */
-	static void star(Draw d, int x, int y, int color) {
-		d.fill(x + 3, y, x + 4, y + 2, color);
-		d.fill(x, y + 2, x + 7, y + 3, color);
-		d.fill(x + 1, y + 3, x + 6, y + 4, color);
-		d.fill(x + 2, y + 4, x + 5, y + 5, color);
-		d.fill(x + 1, y + 5, x + 3, y + 6, color);
-		d.fill(x + 4, y + 5, x + 6, y + 6, color);
-		d.fill(x + 1, y + 6, x + 2, y + 7, color);
-		d.fill(x + 5, y + 6, x + 6, y + 7, color);
+	private static String features(int n) {
+		return n + (n == 1 ? " feature" : " features");
 	}
 
-	/** A 7 x 6 pixel heart. */
-	private static void heart(Draw d, int x, int y, int color) {
-		d.fill(x + 1, y, x + 3, y + 1, color);
-		d.fill(x + 4, y, x + 6, y + 1, color);
-		d.fill(x, y + 1, x + 7, y + 3, color);
-		d.fill(x + 1, y + 3, x + 6, y + 4, color);
-		d.fill(x + 2, y + 4, x + 5, y + 5, color);
-		d.fill(x + 3, y + 5, x + 4, y + 6, color);
+	private static String count(int n) {
+		return n == 2 ? "Two" : n == 3 ? "Three" : n == 4 ? "Four" : Integer.toString(n);
 	}
 
-	private void drawFooter(Draw d) {
-		int y = wy + wh - FOOTER_H + 4;
-		boolean fresh = notice != null && System.currentTimeMillis() < noticeUntil;
-		String hint = editing != null ? "Enter keeps the text, Esc cancels."
-				: fresh ? notice
-				: "Right-click a feature to star it, move it or open it in its mod. Ctrl+Z undoes. Changes save when you close.";
-		String version = "v" + host.version();
-		int vw = d.width(version, false);
-		d.text(fit(d, hint, ww - 30 - vw), wx + GAP + 2, y, fresh && editing == null ? GOLD_BRIGHT : FAINT, false, false);
-		d.text(version, wx + ww - GAP - 2 - vw, y, FAINT, false, false);
+	private static String names(List<Impl> impls) {
+		List<String> names = new ArrayList<>();
+		for (Impl impl : impls) names.add(impl.mod.name);
+		if (names.size() <= 1) return String.join("", names);
+		return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
 	}
 
 	// ==========================================================================================
@@ -1501,45 +1696,54 @@ public final class HubView {
 	// ==========================================================================================
 
 	public boolean mouseClicked(double x, double y, int button) {
-		int activeLayer = popupOpen() ? 1 : 0;
-		if (searchFocused) searchFocused = false;
+		int activeLayer = popup != null ? 1 : 0;
+		searchFocused = false;
 		Setting wasEditing = editing;
 		for (int i = lastHits.size() - 1; i >= 0; i--) {
 			Hit hit = lastHits.get(i);
 			if (hit.layer != activeLayer || !hit.contains(x, y)) continue;
+			if (hit.owner != null) raise(hit.owner);
 			if (editing != null && editing == wasEditing) commitEdit();
 			hit.action.accept(new Click(x, y, button));
 			return true;
 		}
 		commitEdit();
-		return popupOpen();
+		return popup != null;
 	}
 
 	public boolean mouseDragged(double x, double y, int button) {
+		if (grabbed != null) {
+			grabbed.x = (int) Math.round(clamp(x - grabX, 0, Math.max(0, sw - ISLAND_W)));
+			grabbed.y = (int) Math.round(clamp(y - grabY, 10, Math.max(10, sh - ISLAND_HEAD)));
+			return true;
+		}
 		if (dragging == null) return false;
 		slide(x);
 		return true;
 	}
 
 	public boolean mouseReleased(double x, double y, int button) {
-		boolean was = dragging != null;
+		boolean was = dragging != null || grabbed != null;
 		dragging = null;
+		grabbed = null;
 		return was;
 	}
 
 	public boolean mouseScrolled(double x, double y, double amount) {
-		if (moving != null) {
+		if (popup == Popup.MOVE) {
 			if (x < moveSplitX) moveScroll -= amount * 20;
 			else moveSubScroll -= amount * 20;
 			return true;
 		}
-		if (showChanges || showBackups) {
+		if (popup != null) {
 			popupScroll -= amount * 20;
 			return true;
 		}
-		if (popupOpen()) return true;
-		if (x >= sideX && x < sideX + SIDE_W) sideScroll -= amount * 20;
-		else scroll -= amount * 24;
+		Island island = islandAt(x, y);
+		if (island != null) island.scroll -= amount * 20;
+		else if (within(x, y, wx, wy, wx + sideW, wy + wh)) sideScroll -= amount * SIDE_ROW;
+		else if (within(x, y, contX, tabsY, contX + contW, tabsY + tabsH)) tabScroll -= amount * 30;
+		else scroll -= amount * 28;
 		return true;
 	}
 
@@ -1552,20 +1756,15 @@ public final class HubView {
 					if (ctrl) field.deleteWord();
 					else field.backspace();
 					if (field == search) scroll = 0;
-					return true;
 				}
 				case 257, 335 -> { // enter
 					if (field == editField) commitEdit();
 					else searchFocused = false;
-					return true;
 				}
-				case 256 -> { // escape
-					return escape();
-				}
-				default -> {
-					return key != 256;
-				}
+				case 256 -> escape();
+				default -> {}
 			}
+			return true;
 		}
 		if (ctrl && key == 90) { // Ctrl+Z
 			undoLast();
@@ -1593,11 +1792,8 @@ public final class HubView {
 			editField.insert(codePoint);
 			return true;
 		}
-		if (popupOpen()) return false;
-		if (!searchFocused) {
-			searchFocused = true;
-			opened = null;
-		}
+		if (popup != null) return false;
+		searchFocused = true;
 		search.insert(codePoint);
 		scroll = 0;
 		return true;
@@ -1609,35 +1805,19 @@ public final class HubView {
 			editing = null;
 			return true;
 		}
-		if (popupOpen()) {
+		if (popup != null) {
 			closePopups();
 			return true;
 		}
-		if (searching()) {
-			search.clear();
-			searchFocused = false;
-			scroll = 0;
+		if (searching() || searchFocused) {
+			leaveSearch();
 			return true;
 		}
-		if (searchFocused) {
-			searchFocused = false;
-			return true;
-		}
-		if (opened != null) {
-			back();
-			return true;
-		}
-		if (special != null) {
-			special = null;
-			scroll = 0;
+		if (!islands.isEmpty()) {
+			close(islands.get(islands.size() - 1).feature);
 			return true;
 		}
 		return false;
-	}
-
-	private void back() {
-		opened = null;
-		scroll = 0;
 	}
 
 	private void slide(double x) {
@@ -1667,16 +1847,15 @@ public final class HubView {
 	private void hit(int x0, int y0, int x1, int y1, Consumer<Click> action, List<String> tip) {
 		int cx0 = Math.max(x0, clipX0), cy0 = Math.max(y0, clipY0), cx1 = Math.min(x1, clipX1), cy1 = Math.min(y1, clipY1);
 		if (cx0 >= cx1 || cy0 >= cy1) return;
-		Hit hit = new Hit(cx0, cy0, cx1, cy1, layer, action, tip);
+		Hit hit = new Hit(cx0, cy0, cx1, cy1, layer, owner, action);
 		hits.add(hit);
-		if (tip != null && lastMouseInside(hit) && (!popupOpen() || layer == 1)) tooltip = tip;
+		// Whatever is drawn last under the mouse decides the tooltip, even if that's none
+		if (hit.contains(mx, my)) tooltip = tip;
 	}
 
-	private int lastMx = -1, lastMy = -1;
-
-	/** Remembers the mouse for tooltips; called with the coordinates render() got. */
-	private boolean lastMouseInside(Hit hit) {
-		return hit.contains(lastMx, lastMy);
+	/** Whether the mouse is in this box, as far as the part being drawn can tell. */
+	private boolean over(int x0, int y0, int x1, int y1) {
+		return within(mx, my, x0, y0, x1, y1) && within(mx, my, clipX0, clipY0, clipX1, clipY1);
 	}
 
 	private void clip(Draw d, int x0, int y0, int x1, int y1) {
@@ -1695,10 +1874,6 @@ public final class HubView {
 		d.endClip();
 	}
 
-	private boolean insideClip(int mx, int my) {
-		return mx >= clipX0 && mx < clipX1 && my >= clipY0 && my < clipY1;
-	}
-
 	private float approach(String key, float target) {
 		float now = anim.getOrDefault(key, target);
 		now += (target - now) * 0.35f;
@@ -1711,69 +1886,6 @@ public final class HubView {
 		return (System.currentTimeMillis() / 500) % 2 == 0;
 	}
 
-	static void panel(Draw d, int x, int y, int w, int h) {
-		d.fill(x, y, x + w, y + h, 0x38000000);
-		outline(d, x, y, w, h, 0x1CFFFFFF);
-	}
-
-	static void outline(Draw d, int x, int y, int w, int h, int color) {
-		d.fill(x, y, x + w, y + 1, color);
-		d.fill(x, y + h - 1, x + w, y + h, color);
-		d.fill(x, y + 1, x + 1, y + h - 1, color);
-		d.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
-	}
-
-	/** A rounded switch, 20 x 10, {@code t} from 0 (off) to 1 (on). */
-	static void pill(Draw d, int x, int y, float t, int accent, boolean hover) {
-		int track = lerp(SWITCH_OFF, accent, t);
-		if (hover) track = lerp(track, 0xFFFFFFFF, 0.15f);
-		d.fill(x + 1, y, x + 19, y + 10, track);
-		d.fill(x, y + 1, x + 20, y + 9, track);
-		int kx = x + 1 + Math.round(t * 10);
-		int knob = lerp(0xFFAEB5BE, 0xFFF6F7F9, t);
-		d.fill(kx + 1, y + 1, kx + 8, y + 9, knob);
-		d.fill(kx, y + 2, kx + 9, y + 8, knob);
-	}
-
-	static void chevronRight(Draw d, int x, int cy, int color) {
-		for (int i = 0; i < 3; i++) d.fill(x + i, cy - 3 + i, x + i + 1, cy + 4 - i, color);
-	}
-
-	static void chevronLeft(Draw d, int x, int cy, int color) {
-		for (int i = 0; i < 3; i++) d.fill(x + 2 - i, cy - 3 + i, x + 3 - i, cy + 4 - i, color);
-	}
-
-	static void chevronDown(Draw d, int cx, int cy, int color) {
-		for (int i = 0; i < 3; i++) d.fill(cx - 3 + i, cy - 1 + i, cx + 4 - i, cy + i, color);
-	}
-
-	static void magnifier(Draw d, int x, int y, int color) {
-		d.fill(x + 1, y, x + 5, y + 1, color);
-		d.fill(x + 1, y + 5, x + 5, y + 6, color);
-		d.fill(x, y + 1, x + 1, y + 5, color);
-		d.fill(x + 5, y + 1, x + 6, y + 5, color);
-		d.fill(x + 5, y + 5, x + 7, y + 7, color);
-		d.fill(x + 7, y + 7, x + 9, y + 9, color);
-	}
-
-	private static void scrollbar(Draw d, int x, int y, int h, double scroll, int total, int color) {
-		d.fill(x, y, x + 3, y + h, 0x1CFFFFFF);
-		int thumbH = Math.max(14, (int) ((long) h * h / total));
-		int thumbY = y + (int) ((h - thumbH) * (scroll / Math.max(1, total - h)));
-		d.fill(x, thumbY, x + 3, thumbY + thumbH, withAlpha(color, 0xC0));
-	}
-
-	static int withAlpha(int color, int alpha) {
-		return (alpha << 24) | (color & 0xFFFFFF);
-	}
-
-	static int lerp(int a, int b, float t) {
-		int aa = a >>> 24, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
-		int ba = b >>> 24, br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
-		return (Math.round(aa + (ba - aa) * t) << 24) | (Math.round(ar + (br - ar) * t) << 16)
-				| (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
-	}
-
 	private static double clamp(double v, double lo, double hi) {
 		return Math.max(lo, Math.min(hi, v));
 	}
@@ -1782,70 +1894,9 @@ public final class HubView {
 		return x >= x0 && x < x1 && y >= y0 && y < y1;
 	}
 
-	/** Cuts text to fit, adding "..." when it had to. */
-	static String fit(Draw d, String text, int max) {
-		if (text == null) return "";
-		if (max <= 0) return "";
-		if (d.width(text, false) <= max) return text;
-		int lo = 0, hi = text.length();
-		while (lo < hi) {
-			int mid = (lo + hi + 1) / 2;
-			if (d.width(text.substring(0, mid) + "...", false) <= max) lo = mid;
-			else hi = mid - 1;
-		}
-		return text.substring(0, lo).stripTrailing() + "...";
-	}
-
-	/** The end of the text that fits, for text boxes that scroll as you type. */
-	private static String tail(Draw d, String text, int max) {
-		int start = 0;
-		while (start < text.length() && d.width(text.substring(start), false) > max) start++;
-		return text.substring(start);
-	}
-
-	static List<String> wrap(Draw d, String text, int max) {
-		List<String> lines = new ArrayList<>();
-		for (String paragraph : text.split("\n")) {
-			StringBuilder line = new StringBuilder();
-			for (String word : paragraph.split(" ")) {
-				if (word.isEmpty()) continue;
-				String next = line.length() == 0 ? word : line + " " + word;
-				if (d.width(next, false) > max && line.length() > 0) {
-					lines.add(line.toString());
-					line = new StringBuilder(word);
-				} else {
-					line = new StringBuilder(next);
-				}
-			}
-			if (line.length() > 0) lines.add(line.toString());
-		}
-		return lines;
-	}
-
-	private static String firstSentence(String text) {
-		String flat = text.replace('\n', ' ').trim();
-		int end = flat.indexOf(". ");
-		return end > 20 ? flat.substring(0, end + 1) : flat;
-	}
-
-	private static String names(List<Impl> impls) {
-		List<String> names = new ArrayList<>();
-		for (Impl impl : impls) names.add(impl.mod.name);
-		if (names.size() <= 1) return String.join("", names);
-		return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
-	}
-
-	private static String others(Feature feature, Impl except) {
-		List<Impl> rest = new ArrayList<>(feature.impls);
-		rest.remove(except);
-		return names(rest);
-	}
-
-	// ==========================================================================================
-
 	private record Click(double x, double y, int button) {}
 
-	private record Hit(int x0, int y0, int x1, int y1, int layer, Consumer<Click> action, List<String> tip) {
+	private record Hit(int x0, int y0, int x1, int y1, int layer, Island owner, Consumer<Click> action) {
 		boolean contains(double x, double y) {
 			return x >= x0 && x < x1 && y >= y0 && y < y1;
 		}
