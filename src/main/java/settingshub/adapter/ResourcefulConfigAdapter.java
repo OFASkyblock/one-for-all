@@ -92,7 +92,7 @@ public final class ResourcefulConfigAdapter implements Adapter {
 	private static String title(Object config) {
 		Object info = Reflect.callIfPresent(config, "info");
 		String title = info == null ? "" : Texts.of(Reflect.callIfPresent(info, "title"));
-		return title.isBlank() ? String.valueOf(Reflect.callIfPresent(config, "id")) : title;
+		return Texts.tidy(title.isBlank() ? String.valueOf(Reflect.callIfPresent(config, "id")) : title);
 	}
 
 	private static void walk(ModEntry entry, Object config, List<String> category) {
@@ -139,7 +139,7 @@ public final class ResourcefulConfigAdapter implements Adapter {
 
 	private static String entryName(Object value, String id) {
 		String name = Texts.of(Reflect.call(Reflect.call(value, "options"), "title"));
-		return name.isBlank() ? Texts.pretty(id) : name;
+		return name.isBlank() ? Texts.pretty(id) : Texts.tidy(name);
 	}
 
 	private static List<String> plus(List<String> list, String part) {
@@ -152,7 +152,7 @@ public final class ResourcefulConfigAdapter implements Adapter {
 		String type = ((Enum<?>) Reflect.call(value, "type")).name();
 		Object data = Reflect.call(value, "options");
 		String name = Texts.of(Reflect.call(data, "title"));
-		if (name.isBlank()) name = Texts.pretty(id);
+		name = name.isBlank() ? Texts.pretty(id) : Texts.tidy(name);
 		String description = Texts.of(Reflect.call(data, "comment"));
 
 		boolean array = Boolean.TRUE.equals(Reflect.callIfPresent(value, "isArray"));

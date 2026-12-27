@@ -10,7 +10,7 @@ import settingshub.ui.Draw;
  */
 public final class TrackerHud {
 	private static final int PAD = 4, ROW = 12, ICON = 16, GOAL = 14;
-	private static final int TITLE = 0xFFE8B04A, TEXT = 0xFFECEFF2, DIM = 0xFF9AA3AD, FAINT = 0xFF7A828C;
+	private static final int TITLE = 0xFFE8B04A, TEXT = 0xFFECEFF2, DIM = 0xFF9AA3AD, FAINT = 0xFF7A828C, COINS = 0xFFFFC94D;
 	private static final int DONE = 0xFF55D86A, BAR_BACK = 0x50FFFFFF;
 
 	private TrackerHud() {}
@@ -50,25 +50,53 @@ public final class TrackerHud {
 		return h < 0 ? "" : MiningTracker.format(Math.round(h)) + "/h";
 	}
 
+	private static String coins(MiningTracker t, MiningTracker.Resource r) {
+		double h = t.perHour(r) * Prices.INSTANCE.of(r);
+		return h <= 0 ? "" : Prices.coins(h) + "/h";
+	}
+
+	/** The line under everything: what it's all worth, and per hour. Null when there's nothing to say. */
+	private static String[] coinLine(MiningTracker t, TrackerConfig c, List<MiningTracker.Resource> rows) {
+		if (!c.showCoins || rows.isEmpty()) return null;
+		if (Prices.INSTANCE.unreachable()) return new String[] {"No prices right now", ""};
+		double all = t.coins(Prices.INSTANCE), hour = t.coinsPerHour(Prices.INSTANCE);
+		if (all <= 0) return null;
+		return new String[] {Prices.coins(all) + " coins", hour < 0 ? "" : Prices.coins(hour) + "/h"};
+	}
+
+	/** Where the columns go. */
+	private record Columns(int name, int count, int rate, int coins) {
+		static Columns of(Draw d, MiningTracker t, TrackerConfig c, List<MiningTracker.Resource> rows) {
+			int name = 0, count = 0, rate = 0, coins = 0;
+			for (MiningTracker.Resource r : rows) {
+				name = Math.max(name, d.width(r.label, false));
+				count = Math.max(count, d.width(MiningTracker.format(t.total(r)), false));
+				if (c.showPerHour) rate = Math.max(rate, d.width(TrackerHud.rate(t, r), false));
+				if (c.showCoins) coins = Math.max(coins, d.width(TrackerHud.coins(t, r), false));
+			}
+			return new Columns(name, count, rate, coins);
+		}
+
+		int width() {
+			return ICON + 3 + name + 8 + count + (rate > 0 ? 8 + rate : 0) + (coins > 0 ? 8 + coins : 0);
+		}
+	}
+
 	/** Width and height of the box. */
 	public static int[] size(Draw d, MiningTracker t, TrackerConfig c, long now) {
 		List<MiningTracker.Resource> rows = rows(t, c);
-		int nameW = 0, countW = 0, rateW = 0;
-		for (MiningTracker.Resource r : rows) {
-			nameW = Math.max(nameW, d.width(r.label, false));
-			countW = Math.max(countW, d.width(MiningTracker.format(t.total(r)), false));
-			if (c.showPerHour) rateW = Math.max(rateW, d.width(rate(t, r), false));
-		}
-		int rowW = ICON + 3 + nameW + 8 + countW + (rateW > 0 ? 8 + rateW : 0);
+		int rowW = Columns.of(d, t, c, rows).width();
 		for (MiningTracker.Resource r : rows) {
 			if (c.goals.has(r)) rowW = Math.max(rowW, ICON + 3 + d.width(goalLine(t, c.goals, r), false));
 		}
+		String[] coins = coinLine(t, c, rows);
+		if (coins != null) rowW = Math.max(rowW, ICON + 3 + d.width(coins[0], false) + (coins[1].isEmpty() ? 0 : 10 + d.width(coins[1], false)));
 		int titleW = d.width(title(), true) + (c.showTime ? 10 + d.width(time(t, now), false) : 0);
 		int emptyW = rows.isEmpty() ? d.width("Mine something to start", false) : 0;
 		int w = PAD * 2 + Math.max(Math.max(rowW, titleW), emptyW);
 		int rowsH = 0;
 		for (MiningTracker.Resource r : rows) rowsH += rowHeight(c, r);
-		int h = PAD * 2 + 10 + 3 + (rows.isEmpty() ? 10 : rowsH);
+		int h = PAD * 2 + 10 + 3 + (rows.isEmpty() ? 10 : rowsH) + (coins == null ? 0 : ROW + 5);
 		return new int[] {w, h};
 	}
 
@@ -91,12 +119,8 @@ public final class TrackerHud {
 			return;
 		}
 
-		int nameW = 0, countW = 0;
-		for (MiningTracker.Resource r : rows) {
-			nameW = Math.max(nameW, d.width(r.label, false));
-			countW = Math.max(countW, d.width(MiningTracker.format(t.total(r)), false));
-		}
-		int nameX = PAD + ICON + 3, countRight = nameX + nameW + 8 + countW;
+		Columns cols = Columns.of(d, t, c, rows);
+		int nameX = PAD + ICON + 3, countRight = nameX + cols.name + 8 + cols.count;
 		for (MiningTracker.Resource r : rows) {
 			d.item(r.icon, PAD, y - 2);
 			d.text(r.label, nameX, y + 2, r.color, false, true);
@@ -105,6 +129,11 @@ public final class TrackerHud {
 			if (c.showPerHour) {
 				String rate = rate(t, r);
 				if (!rate.isEmpty()) d.text(rate, countRight + 8, y + 2, DIM, false, true);
+			}
+			if (c.showCoins) {
+				// Lined up on the right, in gold like coins are everywhere in SkyBlock
+				String coins = coins(t, r);
+				if (!coins.isEmpty()) d.text(coins, w - PAD - d.width(coins, false), y + 2, COINS, false, true);
 			}
 			if (c.goals.has(r)) {
 				Goals g = c.goals;
@@ -117,5 +146,13 @@ public final class TrackerHud {
 			}
 			y += rowHeight(c, r);
 		}
+
+		String[] coins = coinLine(t, c, rows);
+		if (coins == null) return;
+		d.fill(PAD + 1, y + 1, w - PAD, y + 2, 0x30FFFFFF);
+		boolean none = Prices.INSTANCE.unreachable();
+		d.item("gold_nugget", PAD, y + 3);
+		d.text(coins[0], nameX, y + 7, none ? FAINT : COINS, false, true);
+		if (!coins[1].isEmpty()) d.text(coins[1], w - PAD - d.width(coins[1], false), y + 7, COINS, false, true);
 	}
 }

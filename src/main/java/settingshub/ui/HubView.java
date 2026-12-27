@@ -14,6 +14,7 @@ import settingshub.core.Hub;
 import settingshub.core.Impl;
 import settingshub.core.Library;
 import settingshub.core.ModEntry;
+import settingshub.core.News;
 import settingshub.core.Prefs;
 import settingshub.core.Search;
 import settingshub.core.Setting;
@@ -44,35 +45,58 @@ public final class HubView {
 		/** Opens a web page, after the game's usual "open this link?" prompt. */
 		default void openLink(String url) {}
 
-		/** Opens the game's key bind settings. */
-		default void openKeyBinds() {}
+		/** The Minecraft version, like "26.2". */
+		default String minecraft() {
+			return "";
+		}
+
+		/** What the key that opens the menu is called. */
+		default String keyName() {
+			return "]";
+		}
+
+		/** Another key bind on the same key, null when there's none. */
+		default String keyClash() {
+			return null;
+		}
+
+		default String clipboard() {
+			return "";
+		}
+
+		default void copy(String text) {}
 	}
 
 	/** The lists at the top of the sidebar that aren't one of the {@link Topics}. */
-	public enum Special { OWN, FAVOURITES, CONFLICTS }
+	public enum Special { HOME, NEW, FAVOURITES, CONFLICTS }
 
 	/** What can be open on top of everything. */
-	public enum Popup { MORE, MENU, MOVE, CHANGES, BACKUPS, MODS }
+	public enum Popup { MORE, MENU, MOVE, CHANGES, BACKUPS, MODS, SHARE, PASTE }
 
 	// ---- colours ---------------------------------------------------------------------------
 	static final int GOLD = 0xFFF0B03C, GOLD_BRIGHT = 0xFFFFE09A;
 	static final int TEXT = 0xFFE6E6EE, DIM = 0xFFB4B4C4, FAINT = 0xFF7C7A8C, RED = 0xFFE05A50;
-	private static final int WINDOW = 0xFF16161D, SIDEBAR = 0xFF101016, CARD = 0xFF20202A, INSET = 0xFF15151D, ISLAND = 0xFF1D1D27;
-	private static final int BUTTON = 0xFF2F2F3B, GLASS = 0xD20C0C12;
+	static final int INSET = 0xFF15151D, BUTTON = 0xFF2F2F3B;
+	private static final int WINDOW = 0xFF16161D, SIDEBAR = 0xFF101016, CARD = 0xFF20202A, ISLAND = 0xFF1D1D27, GLASS = 0xD20C0C12;
 	private static final int[] RAINBOW = {0xFFFF6B6B, 0xFFFF9A4D, 0xFFFFD24D, 0xFFC9EE55, 0xFF6FE07A, 0xFF4FE0C0,
 			0xFF55C8FF, 0xFF7F9CFF, 0xFFB283FF, 0xFFE878F0, 0xFFFF78B4};
 
 	// ---- sizes -----------------------------------------------------------------------------
-	private static final int ISLAND_W = 208, ISLAND_HEAD = 32, SIDE_ROW = 21, PAD = 8, GAP = 6;
+	private static final int ISLAND_W = 208, ISLAND_HEAD = 32, SIDE_ROW = 21, PAD = 8;
+	static final int GAP = 6;
 	private static final int OFF = -10000;
 
-	private final Host host;
+	final Host host;
+	private final HomePage home = new HomePage(this);
+	private final SharePopup share = new SharePopup(this);
 
 	// ---- state -----------------------------------------------------------------------------
 	private ModEntry modFilter;
 	private Topic topic;
 	private Topic.Sub sub;
-	private Special special;
+	private Special special = Special.HOME;
+	/** The next key pressed becomes the one that opens the menu. */
+	boolean pickingKey;
 	private final List<Island> islands = new ArrayList<>();
 	private Island grabbed;
 	private double grabX, grabY;
@@ -85,8 +109,8 @@ public final class HubView {
 	private int moveSplitX, moveViewH;
 	private boolean confirmUndoAll;
 	private String confirmRestore;
-	private double popupScroll;
-	private int popupContentH, popupViewH;
+	double popupScroll;
+	int popupContentH, popupViewH;
 	private List<Backups.Backup> backupList;
 	private List<String> coveredCache = List.of();
 	private String pendingCache;
@@ -105,8 +129,9 @@ public final class HubView {
 	private final Map<String, Float> anim = new HashMap<>();
 
 	// ---- per-frame layout --------------------------------------------------------------------
-	private int sw, sh, wx, wy, ww, wh;
-	private boolean compact;
+	int sw, sh;
+	private int wx, wy, ww, wh;
+	boolean compact;
 	private int sideW, sideTop, sideH, contX, contW, tabsY, tabsH, listY, listH, contentHeight;
 	/** The mouse as the part being drawn sees it: far away while something else is on top. */
 	private int mx, my;
@@ -122,7 +147,7 @@ public final class HubView {
 	}
 
 	/** A feature's options, floating beside the window. */
-	private static final class Island {
+	static final class Island {
 		Feature feature;
 		int x, y;
 		/** Height without the rocks under it, as last drawn. */
@@ -151,7 +176,7 @@ public final class HubView {
 	// State helpers
 	// ==========================================================================================
 
-	private Library lib() {
+	Library lib() {
 		return host.library();
 	}
 
@@ -170,6 +195,8 @@ public final class HubView {
 
 	public void select(Special which) {
 		special = which;
+		// Home is about everything
+		if (which == Special.HOME) modFilter = null;
 		sub = null;
 		revealTopic = true;
 		tabScroll = 0;
@@ -187,6 +214,24 @@ public final class HubView {
 		modFilter = mod;
 		sub = null;
 		scroll = 0;
+		if (mod != null && special == Special.HOME) special = null;
+	}
+
+	/** The page you're on, to come back to with {@link #goTo}. */
+	public String page() {
+		return special != null ? "#" + special : topic == null ? "" : topic.name + (sub == null ? "" : "\t" + sub.name);
+	}
+
+	/** Back to a page from {@link #page()}. Does nothing when there's no such page anymore. */
+	public void goTo(String page) {
+		for (Special s : Special.values()) if (page.equals("#" + s)) select(s);
+		String[] parts = page.split("\t");
+		for (Topic t : Theme.ORDER) {
+			if (!t.name.equals(parts[0])) continue;
+			Topic.Sub found = null;
+			if (parts.length > 1) for (Topic.Sub s : t.allSubs()) if (s.name.equals(parts[1])) found = s;
+			select(t, found);
+		}
 	}
 
 	/** Pops the feature out as an island, or brings its island to the front. */
@@ -241,6 +286,8 @@ public final class HubView {
 		popup = which;
 		popupScroll = 0;
 		if (which == Popup.BACKUPS) refreshBackups();
+		if (which == Popup.SHARE) share.openShare();
+		if (which == Popup.PASTE) share.openPaste();
 	}
 
 	/** The right-click menu of a feature. */
@@ -262,7 +309,7 @@ public final class HubView {
 		moveSubScroll = 0;
 	}
 
-	private void closePopups() {
+	void closePopups() {
 		popup = null;
 		menuFor = null;
 		moving = null;
@@ -304,7 +351,7 @@ public final class HubView {
 	}
 
 	/** A short message at the bottom of the window for a few seconds. */
-	private void say(String text) {
+	void say(String text) {
 		notice = text;
 		noticeUntil = System.currentTimeMillis() + 4000;
 	}
@@ -315,7 +362,10 @@ public final class HubView {
 
 	private void ensureTopic() {
 		if (special == Special.CONFLICTS && lib().conflicts(modFilter).isEmpty()) special = null;
-		if (special == Special.OWN && own().isEmpty()) special = null;
+		if (special == Special.NEW && News.updates().isEmpty()) {
+			special = Special.HOME;
+			modFilter = null;
+		}
 		if (topic != null && lib().count(topic, null, modFilter) > 0) return;
 		sub = null;
 		for (Topic t : Theme.ORDER) {
@@ -327,7 +377,7 @@ public final class HubView {
 	}
 
 	/** One For All's own features. */
-	private List<Feature> own() {
+	List<Feature> own() {
 		List<Feature> out = new ArrayList<>();
 		for (Feature f : lib().features) {
 			if (isOwn(f) && (modFilter == null || f.hasMod(modFilter))) out.add(f);
@@ -345,7 +395,8 @@ public final class HubView {
 		if (searching()) return lib().search(search.text(), modFilter);
 		if (special != null) {
 			return switch (special) {
-				case OWN -> own();
+				case HOME -> List.of();
+				case NEW -> fresh();
 				case FAVOURITES -> lib().favourites(modFilter);
 				case CONFLICTS -> lib().conflicts(modFilter);
 			};
@@ -356,13 +407,21 @@ public final class HubView {
 		return out;
 	}
 
+	/** The features with settings that came with an update. */
+	private List<Feature> fresh() {
+		List<Feature> out = new ArrayList<>();
+		for (Feature f : lib().features) if ((modFilter == null || f.hasMod(modFilter)) && News.isNew(f)) out.add(f);
+		return out;
+	}
+
 	private Theme theme() {
 		return searching() ? Theme.SEARCH : special != null ? theme(special) : Theme.of(topic);
 	}
 
 	private static Theme theme(Special which) {
 		return switch (which) {
-			case OWN -> Theme.OWN;
+			case HOME -> Theme.OWN;
+			case NEW -> Theme.NEWS;
 			case FAVOURITES -> Theme.FAVOURITES;
 			case CONFLICTS -> Theme.CONFLICTS;
 		};
@@ -414,12 +473,25 @@ public final class HubView {
 				case CHANGES -> drawChanges(d);
 				case BACKUPS -> drawBackups(d);
 				case MODS -> drawMods(d);
+				case SHARE -> share.drawShare(d);
+				case PASTE -> share.drawPaste(d);
 			}
 		}
-		if (tooltip != null && grabbed == null && dragging == null) d.tooltip(tooltip, mouseX, mouseY);
+		if (tooltip != null && grabbed == null && dragging == null) d.tooltip(tooltipLines(d, tooltip), mouseX, mouseY);
 
 		lastHits.clear();
 		lastHits.addAll(hits);
+	}
+
+	/** The game draws every line of a hover box as it is, however long, so they're wrapped here. */
+	private List<String> tooltipLines(Draw d, List<String> parts) {
+		int room = Math.max(80, Math.min(200, sw - 40)), most = Math.max(4, (sh - 16) / 10);
+		List<String> out = new ArrayList<>();
+		for (String part : parts) out.addAll(lines(d, part, room, 9));
+		if (out.size() <= most) return out;
+		out = new ArrayList<>(out.subList(0, most));
+		out.set(most - 1, "...");
+		return out;
 	}
 
 	private void point(boolean here, int mouseX, int mouseY) {
@@ -508,7 +580,9 @@ public final class HubView {
 		List<Topic> topics = new ArrayList<>();
 		for (Topic t : Theme.ORDER) if (lib().count(t, null, modFilter) > 0) topics.add(t);
 		List<Special> tops = new ArrayList<>();
-		if (!own().isEmpty()) tops.add(Special.OWN);
+		tops.add(Special.HOME);
+		int news = News.updates().size();
+		if (news > 0) tops.add(Special.NEW);
 		tops.add(Special.FAVOURITES);
 		int conflicts = lib().conflicts(modFilter).size();
 		if (conflicts > 0) tops.add(Special.CONFLICTS);
@@ -525,9 +599,10 @@ public final class HubView {
 		int y = sideTop + 4 - (int) sideScroll;
 		for (Special s : tops) {
 			Theme t = theme(s);
-			String icon = s == Special.OWN ? null : s == Special.FAVOURITES ? "nether_star" : "barrier";
+			String icon = icon(s);
 			List<String> tip = switch (s) {
-				case OWN -> List.of("One For All", "What One For All adds itself, like the Mining Tracker.");
+				case HOME -> List.of("One For All", "Home: the menu's own settings, sharing your setup, and what One For All adds itself, like the Mining Tracker.");
+				case NEW -> List.of("What's new", "Settings that came with an update of " + (news == 1 ? "one of your mods." : news + " of your mods."));
 				case FAVOURITES -> List.of("Favourites", "Features you starred. Click the star on a card.");
 				case CONFLICTS -> List.of("Conflicts: " + conflicts, "On in more than one mod at once, so they run twice.");
 			};
@@ -539,6 +614,16 @@ public final class HubView {
 		}
 		endClip(d);
 		if (total > sideH) scrollbar(d, wx + sideW - 3, sideTop, sideH, sideScroll, total, 0xFF4A4A58);
+	}
+
+	/** Null for the logo. */
+	private static String icon(Special s) {
+		return switch (s) {
+			case HOME -> null;
+			case NEW -> "firework_rocket";
+			case FAVOURITES -> "nether_star";
+			case CONFLICTS -> "barrier";
+		};
 	}
 
 	private int sideRow(Draw d, Theme t, String icon, int y, boolean current, boolean icons, Runnable go, List<String> tip) {
@@ -587,8 +672,8 @@ public final class HubView {
 		int size = compact ? 32 : 48;
 		int ix = contX + (compact ? 5 : 12), iy = wy + (compact ? 6 : 9);
 		if (searching()) d.item("spyglass", ix, iy, size);
-		else if (special == Special.OWN) d.logo(ix, iy, size);
-		else d.item(special == Special.FAVOURITES ? "nether_star" : special == Special.CONFLICTS ? "barrier" : topic.icon, ix, iy, size);
+		else if (special == Special.HOME) d.logo(ix, iy, size);
+		else d.item(special != null ? icon(special) : topic.icon, ix, iy, size);
 
 		// Right to left: More, Undo, and the search box with whatever room is left
 		int by = wy + (compact ? 5 : 7), bh = compact ? 15 : 20;
@@ -678,6 +763,13 @@ public final class HubView {
 			used = 17;
 			top += 17;
 		}
+		if (special == Special.NEW && !searching()) {
+			button(d, x0, top, Math.min(avail, d.width("Got it, clear these", false) + 14), 14, "Got it, clear these", BUTTON, 0xFFFFFFFF, () -> {
+				for (News.Update u : News.updates()) if (modFilter == null || u.mod() == modFilter) News.dismiss(u.mod());
+				if (!News.updates().isEmpty()) filter(null);
+			}, List.of("They stay where they are, just not marked as new anymore."));
+			used += 17;
+		}
 		if (tabs.isEmpty()) return used == 0 ? 3 : used + 6;
 
 		List<Integer> rowOf = new ArrayList<>();
@@ -747,6 +839,15 @@ public final class HubView {
 	// ---- cards ----------------------------------------------------------------------------------
 
 	private void drawList(Draw d, Theme t) {
+		if (special == Special.HOME && !searching()) {
+			reveal = null;
+			scroll = clamp(scroll, 0, Math.max(0, contentHeight - listH));
+			clip(d, contX, listY, contX + contW, listY + listH);
+			contentHeight = 6 + home.draw(d, contX + PAD, listY + 6 - (int) scroll, contW - 2 * PAD - 2);
+			endClip(d);
+			if (contentHeight > listH) scrollbar(d, contX + contW - 4, listY, listH, scroll, contentHeight, 0xFF4A4A58);
+			return;
+		}
 		List<Feature> features = listed();
 		int cols = contW >= 350 ? 2 : 1;
 		int x0 = contX + PAD, w = (contW - 2 * PAD - 2 - (cols - 1) * GAP) / cols;
@@ -792,7 +893,7 @@ public final class HubView {
 	}
 
 	/** One feature: its name, star and switch, what it does, and the button that pops out its island. */
-	private void card(Draw d, Feature f, int x, int y, int w, int h) {
+	void card(Draw d, Feature f, int x, int y, int w, int h) {
 		Theme t = theme(f);
 		boolean on = f.isOn(), clash = f.conflicting(), open = isOpen(f), more = hasIsland(f);
 		boolean hover = over(x, y, x + w, y + h);
@@ -831,6 +932,10 @@ public final class HubView {
 			Prefs.setFavourite(f, !fav);
 			say(fav ? "Took " + f.title + " out of favourites." : "Added " + f.title + " to favourites.");
 		}, List.of(fav ? "Remove from favourites" : "Add to favourites"));
+		if (News.isNew(f)) {
+			edge -= d.width("NEW", false) + 4;
+			d.text("NEW", edge, titleY, Theme.NEWS.light(), false, true);
+		}
 		int nameW = edge - 4 - (x + pad);
 		String name = fit(d, f.title, nameW);
 		d.text(name, x + pad, titleY, f.hasToggle() && !on ? 0xFFE2E2EA : 0xFFFFFFFF, false, true);
@@ -1141,6 +1246,7 @@ public final class HubView {
 					d.fill(x, y, x + w, y + row.h, 0xFF2B2B38);
 					island.hot = s;
 				}
+				if (News.isNew(s)) d.fill(x + 1, y + 3, x + 4, y + row.h - 3, Theme.NEWS.mid());
 				int ty = mid - 4 - (row.lines.size() - 1) * 5;
 				for (String line : row.lines) {
 					d.text(line, x + 7, ty, s.readOnly ? FAINT : TEXT, false, false);
@@ -1224,7 +1330,7 @@ public final class HubView {
 	}
 
 	/** Draws a setting's control ending at {@code right}, centred on {@code cy}, and makes it clickable. Returns its left edge. */
-	private int control(Draw d, Setting s, int right, int cy, int max, Theme t) {
+	int control(Draw d, Setting s, int right, int cy, int max, Theme t) {
 		int w = controlWidth(d, s, max), x = right - w;
 		boolean locked = s.readOnly;
 		switch (s.kind) {
@@ -1304,7 +1410,7 @@ public final class HubView {
 	}
 
 	/** A raised button with a centred label. */
-	private void button(Draw d, int x, int y, int w, int h, String label, int color, int ink, Runnable action, List<String> tip) {
+	void button(Draw d, int x, int y, int w, int h, String label, int color, int ink, Runnable action, List<String> tip) {
 		boolean hover = over(x, y, x + w, y + h);
 		block(d, x, y, w, h, hover ? lerp(color, 0xFFFFFFFF, 0.18f) : color);
 		String shown = fit(d, label, w - 6);
@@ -1313,7 +1419,7 @@ public final class HubView {
 	}
 
 	/** A small button in a popup, with its right edge at {@code right}. Returns its left edge. */
-	private int button(Draw d, int right, int y, String label, int color, Runnable action, List<String> tip) {
+	int button(Draw d, int right, int y, String label, int color, Runnable action, List<String> tip) {
 		int w = d.width(label, false) + 14;
 		button(d, right - w, y, w, 14, label, BUTTON, color, action, tip);
 		return right - w;
@@ -1333,7 +1439,12 @@ public final class HubView {
 		int changes = History.size();
 		items.add(new Choice(changes == 0 ? "Changes" : "Changes (" + changes + ")", TEXT, () -> show(Popup.CHANGES)));
 		items.add(new Choice("Backups", TEXT, () -> show(Popup.BACKUPS)));
-		items.add(new Choice("Change key", TEXT, host::openKeyBinds));
+		items.add(new Choice("Share my setup", TEXT, () -> show(Popup.SHARE)));
+		items.add(new Choice("Paste a setup", TEXT, () -> show(Popup.PASTE)));
+		items.add(new Choice("Change key", TEXT, () -> {
+			select(Special.HOME);
+			pickingKey = true;
+		}));
 		items.add(new Choice("Donate", TEXT, () -> host.openLink(Hub.DONATE_URL)));
 		drawChoices(d, "v" + host.version(), FAINT, items, menuAnchorX, menuAnchorY, true, theme());
 	}
@@ -1397,7 +1508,7 @@ public final class HubView {
 	}
 
 	/** The dark backdrop and frame every centred popup shares. Clicking outside it closes it. */
-	private void popupFrame(Draw d, int px, int py, int pw, int ph, int accent) {
+	void popupFrame(Draw d, int px, int py, int pw, int ph, int accent) {
 		d.fill(0, 0, sw, sh, 0x90000000);
 		frame(d, px, py, pw, ph, accent);
 		d.fill(px, py, px + pw, py + 2, accent);
@@ -1405,7 +1516,7 @@ public final class HubView {
 		hit(px, py, px + pw, py + ph, c -> {}, null);
 	}
 
-	private static void panel(Draw d, int x, int y, int w, int h) {
+	static void panel(Draw d, int x, int y, int w, int h) {
 		outline(d, x, y, w, h, BLACK);
 		d.fill(x + 1, y + 1, x + w - 1, y + h - 1, INSET);
 	}
@@ -1756,6 +1867,7 @@ public final class HubView {
 
 	public boolean mouseClicked(double x, double y, int button) {
 		int activeLayer = popup != null ? 1 : 0;
+		pickingKey = false;
 		searchFocused = false;
 		Setting wasEditing = editing;
 		for (int i = lastHits.size() - 1; i >= 0; i--) {
@@ -1804,6 +1916,17 @@ public final class HubView {
 		else if (within(x, y, contX, tabsY, contX + contW, tabsY + tabsH)) tabScroll -= amount * 30;
 		else scroll -= amount * 28;
 		return true;
+	}
+
+	/** Whether the next key pressed should become the one that opens the menu. */
+	public boolean pickingKey() {
+		return pickingKey;
+	}
+
+	/** @param said what to say about it, null when the player changed their mind */
+	public void keyPicked(String said) {
+		pickingKey = false;
+		if (said != null) say(said);
 	}
 
 	/** GLFW key codes. Returns true if the view used the key. */
@@ -1903,7 +2026,7 @@ public final class HubView {
 	// Drawing helpers
 	// ==========================================================================================
 
-	private void hit(int x0, int y0, int x1, int y1, Consumer<Click> action, List<String> tip) {
+	void hit(int x0, int y0, int x1, int y1, Consumer<Click> action, List<String> tip) {
 		int cx0 = Math.max(x0, clipX0), cy0 = Math.max(y0, clipY0), cx1 = Math.min(x1, clipX1), cy1 = Math.min(y1, clipY1);
 		if (cx0 >= cx1 || cy0 >= cy1) return;
 		Hit hit = new Hit(cx0, cy0, cx1, cy1, layer, owner, action);
@@ -1913,11 +2036,11 @@ public final class HubView {
 	}
 
 	/** Whether the mouse is in this box, as far as the part being drawn can tell. */
-	private boolean over(int x0, int y0, int x1, int y1) {
+	boolean over(int x0, int y0, int x1, int y1) {
 		return within(mx, my, x0, y0, x1, y1) && within(mx, my, clipX0, clipY0, clipX1, clipY1);
 	}
 
-	private void clip(Draw d, int x0, int y0, int x1, int y1) {
+	void clip(Draw d, int x0, int y0, int x1, int y1) {
 		clipX0 = x0;
 		clipY0 = y0;
 		clipX1 = x1;
@@ -1925,7 +2048,7 @@ public final class HubView {
 		d.clip(x0, y0, x1, y1);
 	}
 
-	private void endClip(Draw d) {
+	void endClip(Draw d) {
 		clipX0 = Integer.MIN_VALUE;
 		clipY0 = Integer.MIN_VALUE;
 		clipX1 = Integer.MAX_VALUE;
@@ -1953,7 +2076,7 @@ public final class HubView {
 		return x >= x0 && x < x1 && y >= y0 && y < y1;
 	}
 
-	private record Click(double x, double y, int button) {}
+	record Click(double x, double y, int button) {}
 
 	private record Hit(int x0, int y0, int x1, int y1, int layer, Island owner, Consumer<Click> action) {
 		boolean contains(double x, double y) {

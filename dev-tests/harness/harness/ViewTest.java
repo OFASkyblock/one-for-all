@@ -19,6 +19,7 @@ public final class ViewTest {
 	private static Impl openedIn;
 	private static int w = 640, h = 360;
 	private static Recorder screen;
+	private static String clipboard = "";
 
 	private record Label(String text, int x, int y) {}
 
@@ -27,13 +28,16 @@ public final class ViewTest {
 		final List<Label> labels = new ArrayList<>();
 		private int x0, y0, x1 = 9999, y1 = 9999;
 		boolean clipped;
+		List<String> hover;
 
 		public void fill(int a, int b, int c, int e, int argb) {}
 		public void gradient(int a, int b, int c, int e, int top, int bottom) {}
 		public void item(String id, int x, int y) {}
 		public void item(String id, int x, int y, int size) {}
 		public void logo(int x, int y, int size) {}
-		public void tooltip(List<String> lines, int x, int y) {}
+		public void tooltip(List<String> lines, int x, int y) {
+			hover = lines;
+		}
 
 		public void text(String s, int x, int y, int argb, boolean bold, boolean shadow) {
 			if (x >= x0 && y >= y0 && y + 8 <= y1 && x < x1) labels.add(new Label(s, x, y));
@@ -136,6 +140,95 @@ public final class ViewTest {
 		return Library.build(List.of(a, b));
 	}
 
+	/** The Home page, the key picker, sharing, and hover boxes. */
+	private static void home() {
+		view.closeIslands();
+		HubView fresh = view;
+		fresh.select(HubView.Special.HOME);
+		draw();
+		check("Home says the version", shows("Version 1.4.0"));
+		check("and has its buttons", shows("Share my setup") && shows("Paste a setup") && shows("Backups"));
+		check("a key two things use is pointed out", shows("also Party Chat"));
+		check("the page can be remembered", fresh.page().equals("#HOME"));
+
+		click("]");
+		check("it waits for a key", fresh.pickingKey() && shows("Press a key..."));
+		click("Version 1.4.0");
+		check("clicking elsewhere stops waiting", !fresh.pickingKey() && shows("]"));
+		click("]");
+		fresh.keyPicked("P opens this menu now.");
+		draw();
+		check("it says what the key is now", !fresh.pickingKey() && shows("P opens this menu now."));
+
+		// Copy a code, change things, paste it back
+		Feature walls = feature("Area Walls"), chest = feature("Chest Timer");
+		if (!walls.isOn()) walls.toggle();
+		click("Share my setup");
+		check("sharing lists what to share", shows("Everything") && shows("SkyHanni"));
+		click("Copy", 0, 0, 0);
+		check("a code is copied", clipboard.startsWith("OFA1:"));
+		view.escape();
+		settingshub.core.Share.Code all = settingshub.core.Share.make(lib.mods, null);
+		clipboard = all.text();
+		walls.toggle();
+		chest.toggle();
+		click("Paste a setup");
+		check("pasting shows what would change", shows("Area Walls") && shows("OFF -> ON") && shows("Change 2 settings"));
+		check("and changes nothing yet", !walls.isOn());
+		click("Area Walls");
+		check("clicking a row leaves it out", shows("left as it is") && shows("Change 1 setting"));
+		click("Change 1 setting");
+		check("only the rest changes", !walls.isOn() && chest.isOn() && shows("Changed 1 setting. Ctrl+Z puts them back."));
+		view.keyPressed(90, true);
+		check("one Ctrl+Z puts it back", !chest.isOn());
+		chest.toggle();
+		clipboard = "nothing useful";
+		draw();
+		click("Paste a setup");
+		check("no code says so", shows("Try again"));
+		clipboard = all.text();
+		click("Try again");
+		check("trying again reads it", shows("Change 1 setting"));
+		click("Cancel");
+
+		// A page to come back to
+		fresh.select(Topics.MINING, null);
+		String page = fresh.page();
+		fresh.select(HubView.Special.HOME);
+		fresh.goTo(page);
+		draw();
+		check("back to the page you left", shows("# Mining"));
+		fresh.goTo("Something that's gone");
+		fresh.goTo("");
+		draw();
+		check("a page that's gone changes nothing", shows("# Mining"));
+		fresh.filter(lib.mods.get(0));
+		fresh.select(HubView.Special.HOME);
+		draw();
+		check("Home is about every mod", !shows("Only " + lib.mods.get(0).name));
+
+		// A hover box is never wider than it should be or taller than the screen
+		Setting wordy = Setting.toggle(lib.mods.get(0), "Wordy", "This goes on and on. ".repeat(60) + "\n" + "Line\n".repeat(40), "Mining", () -> true, v -> {});
+		wordy.place(List.of("Mining"), List.of());
+		wordy.primary = true;
+		lib.mods.get(0).settings.add(wordy);
+		lib = Library.build(lib.mods);
+		view.libraryChanged();
+		view.setSearch("wordy");
+		for (int[] size : new int[][] {{640, 360}, {320, 240}}) {
+			w = size[0];
+			h = size[1];
+			draw();
+			Label at = label("Wordy");
+			screen = new Recorder();
+			view.render(screen, w, h, at.x + 2, at.y + 2);
+			check("there's a hover box", screen.hover != null);
+			if (screen.hover == null) continue;
+			for (String line : screen.hover) check("hover line too wide: " + line, line.length() * 6 <= 200);
+			check("the hover box fits the screen, " + screen.hover.size() + " lines", screen.hover.size() * 10 <= h - 16);
+		}
+	}
+
 	public static void main(String[] args) {
 		double[] count = {2};
 		String[] goal = {""};
@@ -143,7 +236,11 @@ public final class ViewTest {
 		view = new HubView(new HubView.Host() {
 			public Library library() { return lib; }
 			public void openInMod(Impl impl) { openedIn = impl; }
-			public String version() { return "test"; }
+			public String version() { return "1.4.0"; }
+			public String clipboard() { return clipboard; }
+			public void copy(String text) { clipboard = text; }
+			public String keyName() { return "]"; }
+			public String keyClash() { return "Party Chat"; }
 		});
 		view.select(Topics.MINING, null);
 		draw();
@@ -326,6 +423,9 @@ public final class ViewTest {
 		h = 720;
 		draw();
 		check("islands follow a resize", label("Highlight Chests").x > label("More").x);
+		w = 640;
+		h = 360;
+		home();
 		System.out.println(failures == 0 ? "ALL VIEW TESTS PASSED" : failures + " FAILED");
 		if (failures > 0) System.exit(1);
 	}

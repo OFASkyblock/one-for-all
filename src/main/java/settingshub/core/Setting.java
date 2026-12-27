@@ -76,6 +76,8 @@ public final class Setting {
 	public boolean readOnly;
 	/** The description is a stand-in because the mod has none, so searching shouldn't look at it. */
 	public boolean placeholder;
+	/** Only makes sense for you, so it's never part of a shared setup. */
+	public boolean personal;
 	/** The last thing that went wrong on this row, shown in its tooltip. */
 	public String error;
 
@@ -224,10 +226,39 @@ public final class Setting {
 		if (write(() -> cycler.accept(direction))) History.record(this, null, null, before, display(), direction);
 	}
 
+	/**
+	 * Steps to the choice with this label. When there's no such choice it ends up where it started.
+	 *
+	 * @return whether it's now on that choice
+	 */
+	public boolean choose(String wanted) {
+		String start = display();
+		if (start.equals(wanted)) return true;
+		int steps = 0;
+		while (steps < 100) {
+			cycle(1);
+			if (error != null) break;
+			steps++;
+			String now = display();
+			if (now.equals(wanted)) return true;
+			if (now.equals(start)) break;
+		}
+		if (error == null) {
+			if (!display().equals(start)) for (int i = 0; i < steps; i++) cycle(-1);
+			error = "Doesn't have the choice \"" + wanted + "\"";
+		}
+		return false;
+	}
+
 	public void setNumber(double value) {
 		double clamped = Math.max(min, Math.min(max, value));
 		if (step > 0) clamped = min + Math.round((clamped - min) / step) * step;
-		if (integer) clamped = Math.round(clamped);
+		setExact(clamped);
+	}
+
+	/** Like {@link #setNumber}, without snapping to the slider's steps: for a value the mod had somewhere else. */
+	void setExact(double value) {
+		double clamped = integer ? Math.round(value) : value;
 		double finalValue = Math.max(min, Math.min(max, clamped));
 		double before = getNumber();
 		if (write(() -> numberSet.accept(finalValue)) && before != finalValue) {

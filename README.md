@@ -8,7 +8,7 @@ One menu for the settings of all your Hypixel SkyBlock mods.
 
 One For All is a client-side Fabric mod for **Minecraft 26.2 and 26.3**. It reads the settings of the SkyBlock mods you have installed and puts them all in one searchable menu. They're sorted by what they're for (Mining, Dungeons, Garden, Diana and so on) instead of by which mod they come from. Each feature gets one switch. If it has more options, they pop out on their own little floating island next to the menu.
 
-Open it with the **]** key (you can change it in Controls), `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
+Open it with the **]** key (you can change it on the menu's first page), `/oneforall` or `/ofa`. Add a search after the command to jump straight to results, for example `/ofa croesus`.
 
 ![The Mining category](preview/1-mining.png)
 
@@ -33,7 +33,7 @@ Other mods that use YACL or ResourcefulConfig usually show up too. You don't nee
 - **Sorted by what it's for**, in 19 categories, not by mod.
 - **Opens the mod's own menu** for anything One For All can't edit itself (colours, keybinds, HUD positions), then brings you back to where you were.
 
-- **More** (top right) has the rest: showing only one mod's features, the list of changes, backups, changing the menu's key and the donate link.
+- **More** (top right) has the rest: sharing your setup, showing only one mod's features, the list of changes, backups, changing the menu's key and the donate link.
 
 ![A feature's options on its own island](preview/2-island.png)
 
@@ -42,6 +42,26 @@ Other mods that use YACL or ResourcefulConfig usually show up too. You don't nee
 ## One For All's own features
 
 These are things One For All adds on top of reading other mods' settings. Find these settings at the top in the One For All category.
+
+### Home
+
+The One For All category is the page the menu opens on. It has your version, anything that needs a look (a mod that updated, a conflict, a newer One For All), and the menu's own settings: the key that opens it, whether it opens here or where you left off, automatic backups and the update check. Click the key's button and press the key you want.
+
+![The Home page](preview/8-home.png)
+
+### Share your setup
+
+**Share my setup** turns your settings into a code you can send to a friend: everything, your favourites, one mod or one category. They copy it, click **Paste a setup**, and see a list of what would change, from what to what. They can leave out anything they don't want before clicking Change. One Ctrl+Z puts it all back.
+
+- The code has switches, choices and numbers in it. It doesn't have text you typed (names, API keys, webhooks), colours, key binds, lists, or where things are on your screen.
+- Settings for mods your friend doesn't have, or that their version doesn't have, are skipped, and it says how many.
+- A code with everything in it is around 24,000 characters, so Discord sends it as a text file. Your friend can open that and copy it all. One mod or category is usually much shorter.
+
+![What a friend's code would change](preview/9-paste-a-setup.png)
+
+### What's new
+
+When one of your mods updates, the settings it added show up in a What's new list and have a NEW tag on their cards until you click "Got it". It can only compare with what it saw before, so it's empty until the first update after you install One For All 1.4.0.
 
 ### Mining Tracker
 
@@ -59,6 +79,15 @@ A box on screen that counts what you mine, with a rate per hour and a timer that
 - Not counted: items from menus (Bazaar, trades, storage), supercrafting, the Bazaar, corpse loot, Crystal Nucleus bundles, Metal Detector finds, your stash, items you drop and pick back up, and powder refunds.
 - Treasure chests you find while mining do count. So does anything on the list you get from mobs or fishing, because Hypixel's messages don't say where those came from.
 - If a number looks wrong, `/ofa tracker debug` shows every amount it counts and where it came from.
+
+### Coins per hour
+
+The tracker shows what each thing makes per hour in gold, and what all of it is worth together at the bottom.
+
+- It's what you'd get for selling right away on the Bazaar, before tax. Sell offers can get you more.
+- Things are valued as whichever form pays best (Rough, Fine, Enchanted and so on), or the NPC price if that's higher.
+- Powder can't be sold, so it doesn't have a price.
+- Prices are refreshed every 10 minutes while the box is showing. Switch it off with "Show coins" in the tracker's settings.
 
 ### Mining goals
 
@@ -87,7 +116,7 @@ If the same feature is switched on in two mods at once (say Croesus in both Skyb
 
 ### Config backups
 
-One For All backs up your SkyBlock mods' settings files once each game and keeps the last 5. You can also click "Back up now" under More > Backups. A restore happens the **next time the game starts**, before any mod loads its settings, because mods would just write their old settings back over a restore made while the game is running. Your current files are backed up first, in case you change your mind.
+One For All backs up your SkyBlock mods' settings files once each game and keeps the last 5. You can switch that off on the Home page. You can also click "Back up now" under More > Backups. A restore happens the **next time the game starts**, before any mod loads its settings, because mods would just write their old settings back over a restore made while the game is running. Your current files are backed up first, in case you change your mind.
 
 ## Commands
 
@@ -109,11 +138,12 @@ Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapi
 
 The floating island menu is new in 1.1.0. It's been through automated tests in the game on 26.2 and 26.3 with the real mods installed, but not a real session on Hypixel yet.
 
-Everything before that was tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0, and gemstones and blocks are new in 1.3.0 and haven't been checked against a real mining session yet. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
+Everything before that was tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0, gemstones and blocks are new in 1.3.0, and coins per hour is new in 1.4.0. None of those have been checked against a real mining session yet. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
 
 Some things to know:
 
 - **Mod updates can break a mod's settings here.** SBO, Odin and Butcher don't have a config API, so One For All reads them through their internals. If one of them changes how it stores settings, its settings go missing until One For All is updated. The rest of the menu keeps working. More > Mods shows it in red with the reason, or look for `[One For All]` lines in `logs/latest.log`, to see why.
+- **It looks up two things online.** Bazaar prices from Hypixel's public API while the tracker is showing coins, and once per game whether GitHub has a newer One For All. It doesn't send anything about you or your settings, it never downloads an update itself, and you can switch both off.
 - **It writes to other mods' config files.** That's the point, but it's also why the backups exist.
 - **Minecraft 26.2 and 26.3**, with a separate download for each. The version is in the file name. On 26.3 you can only use the SkyBlock mods that have been updated to it themselves.
 

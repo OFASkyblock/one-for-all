@@ -11,6 +11,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
+import settingshub.core.News;
+import settingshub.core.Options;
 import settingshub.core.Prefs;
 import settingshub.platform.Platform;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -27,10 +29,16 @@ public final class SettingsHubClient implements ClientModInitializer {
 	/** Set by the command, opened on the next tick: chat closes itself right after running a command. */
 	private static String pendingQuery;
 
+	public static KeyMapping openKey() {
+		return openKey;
+	}
+
 	@Override
 	public void onInitializeClient() {
 		Prefs.init(FabricLoader.getInstance().getConfigDir());
 		Backups.init(FabricLoader.getInstance().getConfigDir());
+		Options.init(FabricLoader.getInstance().getConfigDir());
+		News.init(FabricLoader.getInstance().getConfigDir());
 		TrackerConfig.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
 		TrackerHooks.register();
 

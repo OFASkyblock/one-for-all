@@ -20,6 +20,7 @@ import settingshub.ui.HubView;
 /** Renders the hub with real setting lists (from the mods' source) to PNGs. */
 public final class PreviewMain {
 	static final Map<Setting, boolean[]> bools = new HashMap<>();
+	static final String[] clip = {""};
 
 	public static void main(String[] args) throws Exception {
 		ZipFile jar = new ZipFile(args[0]);
@@ -97,7 +98,10 @@ public final class PreviewMain {
 		HubView view = new HubView(new HubView.Host() {
 			public Library library() { return lib; }
 			public void openInMod(Impl impl) {}
-			public String version() { return args.length > 3 ? args[3] : "1.1.0"; }
+			public String version() { return args.length > 3 ? args[3] : "1.4.0"; }
+			public String minecraft() { return "26.2"; }
+			public String clipboard() { return clip[0]; }
+			public void copy(String text) { clip[0] = text; }
 		});
 
 		int w = 640, h = 360;
@@ -148,6 +152,42 @@ public final class PreviewMain {
 		for (Impl impl : metal.impls) if (impl.toggle != null) impl.toggle.setBoolean(true);
 		powder.toggle();
 		for (Feature f : lib.features) if (f.single() != null && f.single().kind == Setting.Kind.SLIDER) { f.single().setNumber(f.single().max); break; }
+
+		// ---- Home, what's new, sharing ----
+		for (ModEntry mod : lib.mods) mod.version = "9.0.0+mc26.2";
+		settingshub.core.News.init(cfg);
+		settingshub.core.News.compare(lib.mods);
+		Files.writeString(cfg.resolve("oneforall/seen/skyhanni.txt"), Files.readString(cfg.resolve("oneforall/seen/skyhanni.txt")).replaceAll("(?m)^- (powder tracker|cold overlay|damage indicator)\\|.*\n", ""));
+		settingshub.core.News.init(cfg);
+		skyhanni.version = "9.1.0+mc26.2";
+		settingshub.core.News.compare(lib.mods);
+		for (int[] size : new int[][] {{640, 360}, {427, 240}, {960, 540}, {320, 240}}) {
+			int sw = size[0], sh = size[1];
+			String at = "-" + sw + "x" + sh + ".png";
+			view.select(HubView.Special.HOME);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "home" + at));
+			view.mouseScrolled(sw / 2.0 + 60, sh / 2.0 + 30, -100);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "home-down" + at));
+			view.select(HubView.Special.NEW);
+			shot(jar, view, sw, sh, sw / 2 + 60, sh / 2, new File(outDir, "home-new" + at));
+			view.show(HubView.Popup.SHARE);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "home-share" + at));
+			view.escape();
+			clip[0] = settingshub.core.Share.make(lib.mods, null).text();
+			List<Setting> flipped = new ArrayList<>();
+			for (int i = 0; i < 400; i += 13) if (skyhanni.settings.get(i).kind == Setting.Kind.TOGGLE) flipped.add(skyhanni.settings.get(i));
+			flipped.forEach(Setting::toggle);
+			view.show(HubView.Popup.PASTE);
+			shot(jar, view, sw, sh, sw / 2, sh / 2 + 10, new File(outDir, "home-paste" + at));
+			view.escape();
+			clip[0] = "hello";
+			view.show(HubView.Popup.PASTE);
+			shot(jar, view, sw, sh, -50, -50, new File(outDir, "home-paste-none" + at));
+			view.escape();
+			flipped.forEach(Setting::toggle);
+		}
+		for (ModEntry mod : lib.mods) settingshub.core.News.dismiss(mod);
+		settingshub.core.History.clear();
 
 		int[][] sizes = {{640, 360}, {480, 270}, {427, 240}, {960, 540}, {320, 240}};
 		for (int[] size : sizes) {

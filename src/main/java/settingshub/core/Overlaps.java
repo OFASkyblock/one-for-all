@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -35,12 +36,26 @@ public final class Overlaps {
 	static {
 		// Patterns match Words.key(title): lower case, no punctuation or plurals, no "enable"/"show"
 		known("Powder Tracker", "skyhanni", "^powder tracker$", "skyblocker", "^powder mining tracker$");
-		known("Metal Detector Solver", "skyhanni", "^metal detector( solver)?$", "skyblocker", "^metal detector helper$");
+		known("Metal Detector Solver", "skyhanni", "^metal detector( solver)?$", "skyblocker", "^metal detector helper$",
+				"skyocean", "^metal detector solver$");
 		known("Croesus Helper", "skyblocker", "^croesus helper$", "odin", "^croesus$", "skyhanni", "^croesus chest tracker$");
 		known("Leap Menu", "odin", "^leap menu$", "skyblocker", "^spirit leap overlay$");
 		known("Terminal Solver", "odin", "^terminal solver$", "skyblocker", "^terminal solver( f7 m7)?$");
 		known("Blood Camp Helper", "odin", "^blood camp$", "skyblocker", "^blood camp helper$");
+		// Words.key drops "display"
+		known("Quiver Display", "odin", "^quiver$", "skyhanni", "^quiver$");
+		known("Chest Value", "skyblocker", "^chest value$", "skyhanni", "^chest value$");
+		known("Loadout Keybinds", "odin", "^loadout keybind$", "sbo", "^loadout keybind$", "skyblocker", "^loadout helper$");
+		known("Minister in Calendar", "skyhanni", "^minister calendar$", "skyocean", "^minister calendar$");
+		known("Fishing Profit Tracker", "skyhanni", "^fishing profit tracker$", "feesh", "^fishing profit$");
+		known("Arrow Guess", "sbo", "^arrow guess$", "skyhanni", "^guess arrow$");
+		known("Hideonleaf Highlight", "skyhanni", "^hideonleaf highlight$", "skyblocker", "^highlight hideonleaf$");
+		known("Hideonsun Highlight", "skyhanni", "^hideonsun highlight$", "skyblocker", "^highlight hideonsun$");
+		known("Invisibug Highlight", "skyhanni", "^invisibug highlight$", "skyblocker", "^highlight invisibug$");
 	}
+
+	/** Same name, but not the same thing: parkour waypoints and pet animals, two kinds of anvil warning. */
+	private static final Set<String> DIFFERENT = Set.of("outside skyblock", "anvil helper");
 
 	public static List<Feature> merge(List<Impl> impls) {
 		Map<Impl, Boolean> used = new IdentityHashMap<>();
@@ -69,7 +84,7 @@ public final class Overlaps {
 		for (Impl impl : impls) {
 			if (used.containsKey(impl) || impl.toggle == null) continue;
 			String key = Words.key(impl.title);
-			if (key.isEmpty() || key.split(" ").length < 2) continue; // one word says too little to merge on
+			if (key.split(" ").length < 2 || DIFFERENT.contains(key)) continue; // one word says too little to merge on
 			byName.computeIfAbsent(impl.place.topic().name + "|" + key, k -> new ArrayList<>()).add(impl);
 		}
 		for (List<Impl> group : byName.values()) {
@@ -88,6 +103,7 @@ public final class Overlaps {
 		for (Impl impl : impls) {
 			if (!used.containsKey(impl)) out.add(new Feature(impl.title, List.of(impl), impl.place));
 		}
+		Titles.tellApart(out);
 		out.sort(Comparator.comparing((Feature f) -> f.title.toLowerCase(Locale.ROOT)));
 		return out;
 	}

@@ -2,6 +2,7 @@ package settingshub.tracker;
 
 import java.util.List;
 import settingshub.core.ModEntry;
+import settingshub.core.Options;
 import settingshub.core.Setting;
 
 /** One For All's own settings, listed in the hub like any other mod's. */
@@ -32,6 +33,10 @@ public final class OwnSettings {
 				path, () -> c.showPerHour, v -> c.showPerHour = v).place(where, group));
 		entry.settings.add(Setting.toggle(entry, "Show time", "Time spent mining. It pauses after a minute without anything coming in.",
 				path, () -> c.showTime, v -> c.showTime = v).place(where, group));
+		entry.settings.add(Setting.toggle(entry, "Show coins",
+				"What each thing you mine makes per hour in gold, and a line with all of it together. That's for selling it on the Bazaar right away, before tax, "
+						+ "as whichever form pays best (Rough, Fine, enchanted...), or to an NPC if that pays more. Prices come from Hypixel and are refreshed every 10 minutes while the box is showing.",
+				path, () -> c.showCoins, v -> c.showCoins = v).place(where, group));
 		entry.settings.add(Setting.slider(entry, "Position across", "0 is the left edge of the screen, 100 the right.",
 				path, 0, 100, 1, true, () -> c.x, v -> c.x = v).place(where, group));
 		entry.settings.add(Setting.slider(entry, "Position down", "0 is the top of the screen, 100 the bottom.",
@@ -51,7 +56,7 @@ public final class OwnSettings {
 		List<String> blockGoals = List.of("Mining Tracker", "Block goals");
 		List<String> gemGoals = List.of("Mining Tracker", "Gemstone goals");
 		for (MiningTracker.Resource r : MiningTracker.Resource.values()) {
-			entry.settings.add(Setting.text(entry, r.label + " goal",
+			Setting goal = Setting.text(entry, r.label + " goal",
 					"How much " + r.label + (r.gemstone ? ", in Rough gemstones," : "") + " to mine, like 100k, 1.5m or 25,000. The box shows how much is left and, "
 							+ "at your current rate, how long it'll take. Counts from when you set it; changing the amount keeps "
 							+ "the progress, clearing the box removes the goal. Also: /ofa goal " + Goals.commandName(r) + " <amount>",
@@ -60,9 +65,30 @@ public final class OwnSettings {
 						if (amount < 0) return false;
 						c.goals.set(r, amount);
 						return true;
-					}).place(where, r.gemstone ? gemGoals : r.block ? blockGoals : goals));
+					}).place(where, r.gemstone ? gemGoals : r.block ? blockGoals : goals);
+			goal.personal = true;
+			entry.settings.add(goal);
 		}
-		entry.setSaver(c::save);
+		menu(entry);
+		entry.setSaver(() -> {
+			c.save();
+			Options.save();
+		});
 		return entry;
+	}
+
+	/** The name of the group with the menu's own settings, which are also on its Home page. */
+	public static final String MENU = "One For All menu";
+
+	private static void menu(ModEntry entry) {
+		List<String> where = List.of("General"), group = List.of(MENU);
+		entry.settings.add(Setting.cycle(entry, "Opens on", "Which page you see first when you open the menu.", MENU,
+				() -> Options.startWhereLeft ? "Last page" : "Home", d -> Options.startWhereLeft = !Options.startWhereLeft).place(where, group));
+		entry.settings.add(Setting.toggle(entry, "Automatic backups",
+				"Backs up your Skyblock mods' settings the first time you open the menu after starting the game. It keeps the last five.", MENU,
+				() -> Options.autoBackup, v -> Options.autoBackup = v).place(where, group));
+		entry.settings.add(Setting.toggle(entry, "Tell me about updates",
+				"Looks on GitHub once per game whether there's a newer One For All and says so on the Home page. It never downloads anything itself.", MENU,
+				() -> Options.checkUpdates, v -> Options.checkUpdates = v).place(where, group));
 	}
 }

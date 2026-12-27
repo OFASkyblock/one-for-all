@@ -12,6 +12,7 @@ import settingshub.core.Topics;
  */
 record Theme(String name, int dark, int mid, int light) {
 	static final Theme OWN = new Theme("One For All", 0xFF5A4310, 0xFFF0B03C, 0xFFFFE09A);
+	static final Theme NEWS = new Theme("What's new", 0xFF1D4A2A, 0xFF5CCB78, 0xFFC4F7CF);
 	static final Theme FAVOURITES = new Theme("Favourites", 0xFF1F4A55, 0xFF6FD0DC, 0xFFD0F7FF);
 	static final Theme CONFLICTS = new Theme("Conflicts", 0xFF5A1717, 0xFFE05A50, 0xFFFFB3A8);
 	static final Theme SEARCH = new Theme("Search", 0xFF5B3A14, 0xFFD99A45, 0xFFF7CF95);

@@ -9,7 +9,8 @@ import java.util.Locale;
  * each mod's version, and turning it on asks which mod should run it.
  */
 public final class Feature {
-	public final String title;
+	/** What its card says. {@link Titles} adds to it when another card would say the same. */
+	public String title;
 	public final List<Impl> impls;
 	/** Where the hub shows it: where it was sorted to, or where you moved it. */
 	public Topics.Place place;

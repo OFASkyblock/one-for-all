@@ -272,6 +272,7 @@ public final class Main {
       java.util.List<Impl> built = Featurizer.build(m);
       check(built.size() == 2 && built.get(0).title.equals("Tunnel Maps") && built.get(0).options.size() == 2 && built.get(1).title.equals("Fetchur Solver"), "a page with its own switch is one feature: " + built);
     }
+    failures += SetupTest.run();
     System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
     System.exit(failures == 0 ? 0 : 1);
   }

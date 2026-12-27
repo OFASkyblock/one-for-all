@@ -29,6 +29,12 @@ public final class Texts {
 		return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
 	}
 
+	/** Makes a name that's still written as code readable: "craftHelper" to "Craft helper", "button1" to "Button 1". */
+	public static String tidy(String name) {
+		if (name == null || !name.matches("[a-z]+[A-Za-z0-9]*")) return name;
+		return pretty(name.replaceAll("(?<=[A-Za-z])(?=[0-9])", " "));
+	}
+
 	/** An enum's display text: its own toString if it has one, otherwise its name made readable. */
 	public static String enumLabel(Object constant) {
 		if (constant == null) return "";

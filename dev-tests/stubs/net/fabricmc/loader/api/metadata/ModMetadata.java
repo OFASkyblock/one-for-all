@@ -1,1 +1,1 @@
-package net.fabricmc.loader.api.metadata; public interface ModMetadata { String getId(); String getName(); String getDescription(); String getType(); java.util.Collection<ModDependency> getDependencies(); }
+package net.fabricmc.loader.api.metadata; public interface ModMetadata { String getId(); String getName(); String getDescription(); String getType(); net.fabricmc.loader.api.Version getVersion(); java.util.Collection<ModDependency> getDependencies(); }

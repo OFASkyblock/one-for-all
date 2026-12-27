@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.4.0
+
+**A Home page.** The One For All category is now the first page you see. It has your version, anything that needs a look, and the menu's own settings:
+
+- Pick the key that opens the menu right there. Click the button, press a key. It warns you if something else uses that key.
+- Open on Home or wherever you left off.
+- Switch automatic backups on or off.
+- It says when there's a newer One For All. It only looks, it never downloads anything, and you can switch it off.
+
+**Share your setup.** Turn your settings into a code, send it to a friend, and they paste it on their Home page. They see every setting that would change, can leave out the ones they don't want, and one Ctrl+Z puts it all back. Share everything, your favourites, one mod or one category. Text you typed (names, API keys), colours, keys, lists and positions are never in the code.
+
+**What's new.** When one of your mods updates, the settings it added are listed together and tagged NEW until you've seen them. It starts working with the first mod update after this one, because it needs something to compare with.
+
+**Coins per hour in the Mining Tracker.** Each thing you mine shows what it makes per hour, with a total at the bottom. That's for selling right away on the Bazaar, before tax, or to an NPC when that pays more.
+
+**Fixed:**
+
+- The same thing no longer shows up on two cards. Metal Detector Solver, Quiver Display, Chest Value, Arrow Guess and more are one card now that asks which mod should run it.
+- About 500 loose cards are gone. Things like the settings for each crop or each alert sound are together on one card now. If you had starred or moved one of those loose cards, you'll have to do it again. Your other favourites and moves stay.
+- Cards with the same name say where they're from, like "Blaze: Phase Display".
+- Long descriptions wrap in the hover box now, so it doesn't run off the screen anymore.
+
 ## 1.3.0
 
 **The Mining Tracker counts blocks and every other ore.** Everything in Hypixel's Mining collections is in now:

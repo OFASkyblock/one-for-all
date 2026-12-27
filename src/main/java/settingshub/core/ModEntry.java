@@ -17,6 +17,8 @@ public final class ModEntry {
 	public final int color;
 	public final List<Setting> settings = new ArrayList<>();
 
+	/** The installed version, as the mod writes it. */
+	public String version = "";
 	/** Which reader handled it, like "YACL" or "MoulConfig", shown in the sidebar tooltip. */
 	public String source = "";
 	/** Why the settings couldn't be read, null when they were. */

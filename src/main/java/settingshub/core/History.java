@@ -72,7 +72,8 @@ public final class History {
 			return;
 		}
 		changes.add(new Change(s, before, after, beforeText, afterText, steps, batch == 0 ? -(nextBatch++) : batch));
-		if (changes.size() > MAX) changes.remove(0);
+		// Never cut a batch in half: pasting a whole setup can be more than this on its own
+		while (changes.size() > MAX && changes.get(0).batch != changes.get(changes.size() - 1).batch) changes.remove(0);
 	}
 
 	/** Oldest first. */

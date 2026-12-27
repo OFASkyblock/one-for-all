@@ -1,21 +1,26 @@
 package settingshub.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import settingshub.SettingsHubClient;
 import settingshub.core.Backups;
 import settingshub.core.Hub;
 import settingshub.core.Impl;
 import settingshub.core.Library;
 import settingshub.core.ModEntry;
+import settingshub.core.Options;
+import settingshub.core.Updates;
 import settingshub.platform.Platform;
 
 /**
@@ -44,6 +49,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 	public HubScreen(Screen parent, String query) {
 		super(Component.literal("One For All"));
 		this.parent = parent;
+		if (Options.startWhereLeft) view.goTo(Options.lastPage);
 		if (query != null && !query.isBlank()) view.setSearch(query.trim());
 	}
 
@@ -103,8 +109,45 @@ public final class HubScreen extends Screen implements HubView.Host {
 	}
 
 	@Override
-	public void openKeyBinds() {
-		if (minecraft != null) minecraft.gui.setScreen(new KeyBindsScreen(this, minecraft.options));
+	public String minecraft() {
+		return SharedConstants.getCurrentVersion().name();
+	}
+
+	@Override
+	public String keyName() {
+		return SettingsHubClient.openKey().getTranslatedKeyMessage().getString();
+	}
+
+	@Override
+	public String keyClash() {
+		KeyMapping own = SettingsHubClient.openKey();
+		if (minecraft == null || own.isUnbound()) return null;
+		for (KeyMapping other : minecraft.options.keyMappings) {
+			if (other != own && other.same(own)) return Component.translatable(other.getName()).getString();
+		}
+		return null;
+	}
+
+	@Override
+	public String clipboard() {
+		return minecraft == null ? "" : minecraft.keyboardHandler.getClipboard();
+	}
+
+	@Override
+	public void copy(String text) {
+		if (minecraft != null) minecraft.keyboardHandler.setClipboard(text);
+	}
+
+	/** The key that was just pressed opens the menu from now on. */
+	private void pickKey(KeyEvent event) {
+		KeyMapping own = SettingsHubClient.openKey();
+		own.setKey(InputConstants.getKey(event));
+		KeyMapping.resetMapping();
+		if (minecraft != null) minecraft.options.save();
+		String clash = keyClash();
+		view.keyPicked(keyName() + " opens this menu now." + (clash == null ? "" : " Careful: " + clash + " is on it too."));
+		// It would also be typed into the search box
+		openKeyHeld = true;
 	}
 
 	@Override
@@ -132,7 +175,8 @@ public final class HubScreen extends Screen implements HubView.Host {
 			view.libraryChanged();
 			List<String> ids = new ArrayList<>();
 			for (ModEntry mod : library.mods) if (!mod.settings.isEmpty()) ids.add(mod.id);
-			Backups.autoBackupOnce(ids);
+			if (Options.autoBackup) Backups.autoBackupOnce(ids);
+			Updates.checkOnce();
 		}
 	}
 
@@ -150,6 +194,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 	@Override
 	public void removed() {
 		// Also covers leaving some other way (disconnecting, another mod opening a screen)
+		Options.leftAt(view.page());
 		Hub.saveAll();
 		Platform.stopTyping(this);
 		super.removed();
@@ -189,6 +234,11 @@ public final class HubScreen extends Screen implements HubView.Host {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		int key = Platform.key(event);
+		if (view.pickingKey()) {
+			if (key == 256) view.keyPicked(null);
+			else pickKey(event);
+			return true;
+		}
 		if (key == 256) {
 			// Esc backs out one level (edit, popup, search, island) before it closes the hub
 			if (!view.escape()) onClose();

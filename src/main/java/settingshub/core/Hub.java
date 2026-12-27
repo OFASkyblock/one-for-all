@@ -24,8 +24,9 @@ import settingshub.adapter.YaclAdapter;
 public final class Hub {
 	public static final Logger LOG = LoggerFactory.getLogger("One For All");
 	public static final String MOD_ID = "oneforall";
-	/** Where the menu's "Ko-fi" link goes. */
+	/** Where the menu's "Donate" goes. */
 	public static final String DONATE_URL = "https://ko-fi.com/ofaskyblock";
+	public static final String GITHUB_URL = "https://github.com/OFASkyblock/one-for-all";
 
 	/** Mods that are always treated as Skyblock mods, whatever their description says. */
 	private static final Set<String> KNOWN = Set.of(
@@ -68,9 +69,12 @@ public final class Hub {
 			if (!entry.settings.isEmpty() || entry.hasOpener() || entry.problem != null) found.add(entry);
 		}
 		// One For All's own features (the mining tracker)
-		found.add(settingshub.tracker.OwnSettings.entry(MOD_ID));
+		ModEntry own = settingshub.tracker.OwnSettings.entry(MOD_ID);
+		FabricLoader.getInstance().getModContainer(MOD_ID).ifPresent(mod -> own.version = mod.getMetadata().getVersion().getFriendlyString());
+		found.add(own);
 		found.sort(Comparator.comparing((ModEntry e) -> e.name.toLowerCase(Locale.ROOT)));
 		mods = List.copyOf(found);
+		News.compare(mods);
 		lastRefresh = System.currentTimeMillis();
 		int total = found.stream().mapToInt(e -> e.settings.size()).sum();
 		LOG.info("[One For All] read {} settings from {} mods in {} ms", total, found.size(), (System.nanoTime() - start) / 1_000_000);
@@ -79,6 +83,7 @@ public final class Hub {
 	private static ModEntry load(ModContainer mod, Screen host) {
 		ModMetadata meta = mod.getMetadata();
 		ModEntry entry = new ModEntry(meta.getId(), meta.getName());
+		entry.version = meta.getVersion().getFriendlyString();
 		for (Adapter adapter : ADAPTERS) {
 			boolean supported;
 			try {

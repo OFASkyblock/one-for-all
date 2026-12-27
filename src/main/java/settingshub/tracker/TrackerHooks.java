@@ -246,6 +246,7 @@ public final class TrackerHooks {
 		long now = System.currentTimeMillis();
 		boolean show = miningArea(area) || t.minedHere(now) || (area == null || !c.onlyInMiningAreas) && t.recent(now);
 		if (!show) return;
+		if (c.showCoins) Prices.INSTANCE.wanted(now);
 		if (draw == null) draw = new GuiDraw(mc.font);
 		GuiDraw d = draw.frame(g);
 		int[] size = TrackerHud.size(d, t, c, now);

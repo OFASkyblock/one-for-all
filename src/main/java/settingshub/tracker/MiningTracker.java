@@ -196,6 +196,11 @@ public final class MiningTracker {
 		return BY_NAME.get(plainName(name));
 	}
 
+	/** Every item that counts, by SkyBlock id. */
+	static Map<String, Unit> units() {
+		return java.util.Collections.unmodifiableMap(BY_ID);
+	}
+
 	/** Whether the inventory scan needs to look at an item with this SkyBlock id. */
 	public static boolean tracks(String skyblockId) {
 		return skyblockId != null && BY_ID.containsKey(skyblockId);
@@ -636,6 +641,18 @@ public final class MiningTracker {
 	/** Something came in within the last ten minutes. */
 	public boolean recent(long now) {
 		return lastGainAt != 0 && now - lastGainAt < RECENT_MS;
+	}
+
+	/** What everything mined so far sells for. */
+	public double coins(Prices prices) {
+		double sum = 0;
+		for (Map.Entry<Resource, Long> e : totals.entrySet()) sum += e.getValue() * prices.of(e.getKey());
+		return sum;
+	}
+
+	/** Coins per hour of time spent mining, or -1 until there's enough time to say. */
+	public double coinsPerHour(Prices prices) {
+		return activeMs < 20_000 ? -1 : coins(prices) * 3_600_000.0 / activeMs;
 	}
 
 	/** What has a count, in display order. */

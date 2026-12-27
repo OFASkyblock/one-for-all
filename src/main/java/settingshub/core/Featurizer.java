@@ -3,6 +3,7 @@ package settingshub.core;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,9 +22,14 @@ import java.util.Set;
  * <li>otherwise every switch stands on its own, and a non-switch setting right after a switch with
  *     a word in common is taken as its option.</li>
  * </ul>
- * A group with no main switch is not a feature: it's just a heading, and the switches in it become
- * features on their own. Skyblocker's "Crystal Hollows" group holds several unrelated features,
- * for example.
+ * A group with no main switch is usually just a heading, and the switches in it become features on
+ * their own. Skyblocker's "Crystal Hollows" group holds several unrelated features, for example.
+ * Three kinds of group do stay together as one card without a switch:
+ * <ul>
+ * <li>one with nothing in it that switches a feature on (ten speeds, one per crop);</li>
+ * <li>one that starts with a choice named after it (Skyblocker's "Slot Text": Enabled, Hold, Off);</li>
+ * <li>one of several built the same way (SkyOcean's custom buttons, each with an item and a command).</li>
+ * </ul>
  */
 public final class Featurizer {
 	private Featurizer() {}
@@ -50,6 +56,36 @@ public final class Featurizer {
 		void collect(List<Setting> out) {
 			out.addAll(direct);
 			for (Node child : children.values()) child.collect(out);
+		}
+
+		/** Built the same way as another group next to it, so the names in it say nothing on their own. */
+		boolean repeated;
+
+		void markRepeated() {
+			List<Node> groups = new ArrayList<>(children.values());
+			for (int i = 0; i < groups.size(); i++) {
+				for (int j = i + 1; j < groups.size(); j++) {
+					if (!alike(groups.get(i), groups.get(j))) continue;
+					groups.get(i).repeated = true;
+					groups.get(j).repeated = true;
+				}
+			}
+			for (Node child : groups) child.markRepeated();
+		}
+
+		private static boolean alike(Node a, Node b) {
+			Set<String> left = a.names(), right = b.names(), both = new LinkedHashSet<>(left);
+			both.retainAll(right);
+			return both.size() >= 2 && both.size() * 2 >= Math.max(left.size(), right.size());
+		}
+
+		private Set<String> names() {
+			List<Setting> all = new ArrayList<>();
+			collect(all);
+			Set<String> out = new LinkedHashSet<>();
+			// "Enabled" is in every group there is
+			for (Setting s : all) if (!isMasterName(s.name, name)) out.add(s.name.toLowerCase(Locale.ROOT));
+			return out;
 		}
 	}
 
@@ -78,7 +114,27 @@ public final class Featurizer {
 			node.direct.add(s);
 		}
 
-		for (Node node : categories.values()) process(mod, node, null, marksPrimaries, out, owner);
+		// SBO has one switch for a whole page, and on that page the same switch again
+		Map<Node, Setting> pageSwitch = new IdentityHashMap<>();
+		for (Node node : categories.values()) {
+			for (Setting s : List.copyOf(node.direct)) {
+				if (s.kind != Setting.Kind.TOGGLE || s.name.isEmpty()) continue;
+				List<String> path = new ArrayList<>(s.category);
+				path.add(s.name);
+				Node page = categories.get(path);
+				if (page == null || page == node || pageSwitch.containsKey(page)) continue;
+				if (page.direct.stream().noneMatch(o -> o.name.equalsIgnoreCase(s.name))) continue;
+				pageSwitch.put(page, s);
+				node.direct.remove(s);
+			}
+		}
+
+		for (Node node : categories.values()) {
+			node.markRepeated();
+			Setting above = pageSwitch.get(node);
+			if (above == null) process(mod, node, null, marksPrimaries, out, owner);
+			else card(node, new Impl(mod, node.name, above, null, node.category, node.group), out, owner);
+		}
 
 		// Settings the mod tied to another one go with that one's feature
 		for (Setting s : withParent) {
@@ -108,26 +164,52 @@ public final class Featurizer {
 		Setting master = node.isGroup ? master(node, marksPrimaries) : pageMaster(node, marksPrimaries);
 		if (master != null) {
 			if (!node.isGroup) title = node.name;
-			Impl impl = new Impl(mod, title, master, null, node.category, node.group);
-			List<Setting> all = new ArrayList<>();
-			node.collect(all);
-			for (Setting s : all) {
-				if (s == master) continue;
-				impl.options.add(s);
-				// Options in a nested group are shown under that group's name
-				if (s.group.size() > node.group.size()) {
-					impl.sections.put(s, String.join(" > ", s.group.subList(node.group.size(), s.group.size())));
-				}
-			}
-			if (impl.description.isEmpty()) impl.description = firstDescription(all);
-			out.add(impl);
-			for (Setting s : all) owner.put(s, impl);
+			card(node, new Impl(mod, title, master, null, node.category, node.group), out, owner);
+			return;
+		}
+		if (node.isGroup && staysTogether(node, marksPrimaries)) {
+			card(node, new Impl(mod, title, null, leadingChoice(node), node.category, node.group), out, owner);
 			return;
 		}
 		loose(mod, node, title, marksPrimaries, out, owner);
 		for (Node child : node.children.values()) {
 			process(mod, child, node.isGroup ? title : null, marksPrimaries, out, owner);
 		}
+	}
+
+	/** Everything in the group becomes this one card's options. */
+	private static void card(Node node, Impl impl, List<Impl> out, Map<Setting, Impl> owner) {
+		List<Setting> all = new ArrayList<>();
+		node.collect(all);
+		for (Setting s : all) {
+			if (s == impl.toggle || s == impl.single) continue;
+			impl.options.add(s);
+			// Options in a nested group are shown under that group's name
+			if (s.group.size() > node.group.size()) {
+				impl.sections.put(s, String.join(" > ", s.group.subList(node.group.size(), s.group.size())));
+			}
+		}
+		if (impl.description.isEmpty() && impl.toggle != null) impl.description = firstDescription(all);
+		out.add(impl);
+		if (impl.toggle != null) owner.put(impl.toggle, impl);
+		for (Setting s : all) owner.put(s, impl);
+	}
+
+	/** Whether a group without a main switch is still one thing, see the top of this file. */
+	private static boolean staysTogether(Node node, boolean marksPrimaries) {
+		List<Setting> all = new ArrayList<>();
+		node.collect(all);
+		if (all.size() < 2) return false;
+		if (node.repeated || leadingChoice(node) != null) return true;
+		for (Setting s : all) if (s.kind == Setting.Kind.TOGGLE && (s.primary || !marksPrimaries)) return false;
+		return true;
+	}
+
+	/** A group's first setting, when it's a choice named after the group. */
+	private static Setting leadingChoice(Node node) {
+		if (node.direct.isEmpty()) return null;
+		Setting first = node.direct.get(0);
+		return first.kind == Setting.Kind.CYCLE && isMasterName(first.name, node.name) ? first : null;
 	}
 
 	/** Settings that aren't inside a feature's group: each switch is a feature, the rest attach or stand alone. */

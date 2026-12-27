@@ -510,7 +510,7 @@ public final class TrackerTest {
 		ModEntry own = OwnSettings.entry("oneforall");
 		Library lib = Library.build(List.of(own));
 		Feature tracker = lib.features.stream().filter(f -> f.title.equals("Mining Tracker")).findFirst().orElse(null);
-		check(lib.features.size() == 1 && tracker != null, "the tracker is one card: " + lib.features);
+		check(lib.features.size() == 2 && tracker != null, "the tracker is one card, the menu settings another: " + lib.features);
 		if (tracker != null) {
 			check(tracker.place.topic() == Topics.MINING, "in Mining: " + tracker.place.topic().name);
 			check(tracker.hasToggle() && tracker.isOn(), "its switch is the Enabled setting");

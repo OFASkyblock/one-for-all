@@ -13,6 +13,7 @@ public class TrackerPreview {
 		t.onGain(c.goals::add);
 		c.goals.set(MiningTracker.Resource.MITHRIL, 100_000);
 		c.goals.set(MiningTracker.Resource.TITANIUM, 500);
+		if (a.length > 2) settingshub.tracker.Prices.INSTANCE.load(java.nio.file.Files.readString(java.nio.file.Path.of(a[2])));
 		long now = 1_000_000;
 		t.tick(now);
 		for (int i = 0; i < 1500; i++) {

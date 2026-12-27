@@ -197,12 +197,6 @@ public final class Topics {
 	/** Where a feature goes. */
 	public record Place(Topic topic, Topic.Sub sub) {}
 
-	/**
-	 * Picks the topic and subcategory for one feature.
-	 *
-	 * @param category the mod's own menu path to it, outermost first ("Mining", "HotM")
-	 * @param group    the sections inside that ("Powder Tracker")
-	 */
 	/** The place with these names, or null when there's no such topic or subcategory. */
 	public static Place find(String topicName, String subName) {
 		for (Topic topic : ALL) {
@@ -212,6 +206,12 @@ public final class Topics {
 		return null;
 	}
 
+	/**
+	 * Picks the topic and subcategory for one feature.
+	 *
+	 * @param category the mod's own menu path to it, outermost first ("Mining", "HotM")
+	 * @param group    the sections inside that ("Powder Tracker")
+	 */
 	public static Place classify(String modId, List<String> category, List<String> group, String title, String description) {
 		Topic best = null;
 		double bestScore = 0;
@@ -254,6 +254,8 @@ public final class Topics {
 	private static double prior(String modId, List<String> category, Topic topic) {
 		String id = modId.toLowerCase(Locale.ROOT);
 		String top = category.isEmpty() ? "" : category.get(0).toLowerCase(Locale.ROOT);
+		// Switches for the mod's developers are named after the feature they cut off
+		if (top.equals("dev")) return topic == GENERAL ? 40 : 0;
 		return switch (id) {
 			case "feesh" -> topic == FISHING ? 6 : 0;
 			case "sbo" -> topic == DIANA ? 8 : 0;

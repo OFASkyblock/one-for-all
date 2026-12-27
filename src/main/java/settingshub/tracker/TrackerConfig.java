@@ -21,6 +21,7 @@ public final class TrackerConfig {
 	public boolean onlyInMiningAreas = true;
 	public boolean showPerHour = true;
 	public boolean showTime = true;
+	public boolean showCoins = true;
 	/** Percent of the free space to the left and above the box, so it never goes off screen. */
 	public double x = 1, y = 35;
 	public double scale = 1;
@@ -44,6 +45,7 @@ public final class TrackerConfig {
 		onlyInMiningAreas = bool(p, "onlyInMiningAreas", onlyInMiningAreas);
 		showPerHour = bool(p, "showPerHour", showPerHour);
 		showTime = bool(p, "showTime", showTime);
+		showCoins = bool(p, "showCoins", showCoins);
 		x = number(p, "x", x, 0, 100);
 		y = number(p, "y", y, 0, 100);
 		scale = number(p, "scale", scale, 0.5, 2);
@@ -66,6 +68,7 @@ public final class TrackerConfig {
 		p.setProperty("onlyInMiningAreas", Boolean.toString(onlyInMiningAreas));
 		p.setProperty("showPerHour", Boolean.toString(showPerHour));
 		p.setProperty("showTime", Boolean.toString(showTime));
+		p.setProperty("showCoins", Boolean.toString(showCoins));
 		p.setProperty("x", Double.toString(x));
 		p.setProperty("y", Double.toString(y));
 		p.setProperty("scale", Double.toString(scale));
