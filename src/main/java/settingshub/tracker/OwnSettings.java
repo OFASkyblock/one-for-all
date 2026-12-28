@@ -4,6 +4,7 @@ import java.util.List;
 import settingshub.core.ModEntry;
 import settingshub.core.Options;
 import settingshub.core.Setting;
+import settingshub.slayer.SlayerAlert;
 
 /** One For All's own settings, listed in the hub like any other mod's. */
 public final class OwnSettings {
@@ -69,12 +70,35 @@ public final class OwnSettings {
 			goal.personal = true;
 			entry.settings.add(goal);
 		}
+		slayer(entry);
 		menu(entry);
 		entry.setSaver(() -> {
 			c.save();
+			SlayerAlert.INSTANCE.save();
 			Options.save();
 		});
 		return entry;
+	}
+
+	private static void slayer(ModEntry entry) {
+		SlayerAlert a = SlayerAlert.INSTANCE;
+		String path = "Slayer Miniboss Alert";
+		List<String> where = List.of("Slayers"), group = List.of(path);
+		Setting on = Setting.toggle(entry, "Enabled",
+				"Shows its name on screen and plays a sound when your slayer quest spawns a miniboss, like an Atoned Champion. Works for every slayer that says it in chat, and also when another mod hides the message.",
+				path, () -> a.enabled, v -> a.enabled = v);
+		on.primary = true;
+		entry.settings.add(on.place(where, group));
+		entry.settings.add(Setting.slider(entry, "Sound volume", "0 is no sound.",
+				path, 0, 100, 5, true, () -> a.volume, v -> a.volume = v).place(where, group));
+		entry.settings.add(Setting.slider(entry, "Seconds on screen", "How long the text stays.",
+				path, 1, 10, 0.5, false, () -> a.seconds, v -> a.seconds = v).place(where, group));
+		entry.settings.add(Setting.slider(entry, "Size", "How big the text is.",
+				path, 1, 5, 0.5, false, () -> a.scale, v -> a.scale = v).place(where, group));
+		entry.settings.add(Setting.slider(entry, "Position down", "0 is the top of the screen, 100 the bottom.",
+				path, 0, 100, 1, true, () -> a.y, v -> a.y = v).place(where, group));
+		entry.settings.add(Setting.action(entry, "Try it", "Shows an example once you close the menu.",
+				path, "Test", a::test).place(where, group));
 	}
 
 	/** The name of the group with the menu's own settings, which are also on its Home page. */

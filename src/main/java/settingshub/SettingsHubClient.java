@@ -17,6 +17,7 @@ import settingshub.core.Prefs;
 import settingshub.platform.Platform;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import settingshub.slayer.SlayerAlert;
 import settingshub.tracker.GoalCommand;
 import settingshub.tracker.Goals;
 import settingshub.tracker.MiningTracker;
@@ -40,6 +41,7 @@ public final class SettingsHubClient implements ClientModInitializer {
 		Options.init(FabricLoader.getInstance().getConfigDir());
 		News.init(FabricLoader.getInstance().getConfigDir());
 		TrackerConfig.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
+		SlayerAlert.INSTANCE.load(FabricLoader.getInstance().getConfigDir());
 		TrackerHooks.register();
 
 		openKey = KeyMappingHelper.registerKeyMapping(Platform.openKey(

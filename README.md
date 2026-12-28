@@ -101,6 +101,13 @@ Set a goal like "100k Mithril" and the tracker shows a progress bar, how much is
 - Changing a goal's amount keeps the progress. Clearing it throws the progress away.
 - The time left is based on your rate this session, so it's blank until you've mined that item for a bit.
 
+### Slayer Miniboss Alert
+
+Shows the miniboss's name on screen and plays a sound when your slayer quest spawns one, like an Atoned Champion.
+
+- It goes by Hypixel's chat message, so it's only for your own minibosses, not other players'. It still works if another mod hides that message.
+- Size, position, volume and how long it stays are in the menu (Slayers > Slayer Miniboss Alert). **Test** shows an example once you close the menu.
+
 ### Favourites and categories
 
 - **Favourites**: star any feature (click the star on its card, or right-click it) and it shows under Favourites at the top of the sidebar.

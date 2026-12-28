@@ -8,6 +8,7 @@ import settingshub.core.ModEntry;
 import settingshub.core.Topics;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import settingshub.slayer.SlayerAlert;
 import settingshub.tracker.GoalCommand;
 import settingshub.tracker.Goals;
 import settingshub.tracker.MiningTracker;
@@ -510,7 +511,7 @@ public final class TrackerTest {
 		ModEntry own = OwnSettings.entry("oneforall");
 		Library lib = Library.build(List.of(own));
 		Feature tracker = lib.features.stream().filter(f -> f.title.equals("Mining Tracker")).findFirst().orElse(null);
-		check(lib.features.size() == 2 && tracker != null, "the tracker is one card, the menu settings another: " + lib.features);
+		check(lib.features.size() == 3 && tracker != null, "the tracker, the slayer alert and the menu settings are a card each: " + lib.features);
 		if (tracker != null) {
 			check(tracker.place.topic() == Topics.MINING, "in Mining: " + tracker.place.topic().name);
 			check(tracker.hasToggle() && tracker.isOn(), "its switch is the Enabled setting");
@@ -519,8 +520,52 @@ public final class TrackerTest {
 			check(tracker.main().options.size() >= 18, "with its options inside: " + tracker.main().options.size());
 		}
 
+		slayer(lib);
+
 		System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
 		System.exit(failures == 0 ? 0 : 1);
+	}
+
+	private static void slayer(Library lib) {
+		System.out.println("Slayer alert:");
+		SlayerAlert a = new SlayerAlert();
+		java.util.function.Function<String, String> said = line -> {
+			return a.onChat(line.replaceAll("§.", ""), 1000) ? a.current(1000) : null;
+		};
+		check("Atoned Champion".equals(said.apply("§4§lMINIBOSS§r§4! §r§7An §r§2Atoned Champion §r§7spawned!§r§7 (33)§r")), "Hypixel's miniboss message, with a chat mod's count on it");
+		check("Atoned Champion".equals(said.apply("§4§lMINIBOSS§r§4! §r§7An §r§2Atoned Champion §r§7spawned!")), "and without one");
+		check("Deformed Revenant".equals(said.apply("MINIBOSS! A Deformed Revenant spawned!")), "\"A\" as well as \"An\"");
+		check("Kindleheart Demon".equals(said.apply("SLAYER MINI-BOSS Kindleheart Demon has spawned!")), "the older wording");
+		for (String no : List.of("[123] [MVP+] Someone: MINIBOSS! An Atoned Champion spawned!", "SLAYER BOSS! The Atoned Horror spawned!", "NICE! SLAYER BOSS SLAIN!",
+				"SLAYER QUEST COMPLETE!", "MINIBOSS!", "")) check(said.apply(no) == null, "not an alert: " + no);
+
+		a.onChat("MINIBOSS! An Atoned Champion spawned!", 10_000);
+		check(a.current(12_499) != null && a.current(12_500) == null, "it goes away after 2.5 seconds");
+		a.enabled = false;
+		check(said.apply("MINIBOSS! An Atoned Champion spawned!") == null, "off is off");
+		check(!a.pollTest(0), "no example unless asked");
+		a.test();
+		check(a.pollTest(0) && !a.pollTest(0), "one example per click");
+		try {
+			Path dir = Files.createTempDirectory("ofa-slayer");
+			SlayerAlert first = new SlayerAlert(), second = new SlayerAlert(), third = new SlayerAlert();
+			first.load(dir);
+			first.enabled = false;
+			first.volume = 35;
+			first.seconds = 4;
+			first.scale = 2.2;
+			first.y = 60;
+			first.save();
+			second.load(dir);
+			check(!second.enabled && second.volume == 35 && second.seconds == 4 && second.scale == 2.2 && second.y == 60, "options survive a restart");
+			Files.writeString(dir.resolve("oneforall/slayer.properties"), "volume=9999\nseconds=lots\nscale=NaN\n");
+			third.load(dir);
+			check(third.enabled && third.volume == 100 && third.seconds == 2.5 && third.scale == 1.5, "odd numbers in the file don't break it");
+		} catch (java.io.IOException e) {
+			check(false, "temp dir: " + e);
+		}
+		Feature card = lib.features.stream().filter(f -> f.title.equals("Slayer Miniboss Alert")).findFirst().orElse(null);
+		check(card != null && card.place.topic() == Topics.SLAYERS && card.hasToggle() && card.main().options.size() == 5, "a card in Slayers with its options inside: " + card);
 	}
 
 	/** Fresh trackers for each test, rather than the shared one. */

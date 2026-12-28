@@ -23,10 +23,12 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -36,9 +38,13 @@ import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import settingshub.core.Hub;
+import settingshub.slayer.SlayerAlert;
 import settingshub.ui.GuiDraw;
 
-/** Feeds the game's chat, inventory, tab list and scoreboard to {@link MiningTracker}, and draws its box. */
+/**
+ * Feeds the game's chat, inventory, tab list and scoreboard to {@link MiningTracker}, and draws its
+ * box. Chat also goes to {@link SlayerAlert}, whose text and sound are here too.
+ */
 public final class TrackerHooks {
 	private static final Pattern SCOREBOARD_POWDER = Pattern.compile("᠅ (Gemstone|Mithril|Glacite)(?: Powder)?: ([\\d,.]+)");
 	private static final Pattern TAB_POWDER = Pattern.compile("^\\s*(Mithril|Gemstone|Glacite): ([\\d,.]+)\\s*$");
@@ -88,6 +94,8 @@ public final class TrackerHooks {
 		});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath(Hub.MOD_ID, "mining_tracker"), (g, delta) -> render(g));
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+				Identifier.fromNamespaceAndPath(Hub.MOD_ID, "slayer_alert"), (g, delta) -> renderAlert(g));
 	}
 
 	/** "/ofa tracker debug": every counted gain is said in chat. Returns whether it's now on. */
@@ -110,6 +118,7 @@ public final class TrackerHooks {
 	private static void onChat(Component message) {
 		long now = System.currentTimeMillis();
 		String plain = strip(message.getString());
+		if (SlayerAlert.INSTANCE.onChat(plain, now)) ding();
 		MiningTracker t = MiningTracker.INSTANCE;
 		if (plain.startsWith("[Sacks]")) {
 			// The items are listed in the hover text of the "+N items" and "-N items" parts. Several
@@ -145,6 +154,7 @@ public final class TrackerHooks {
 		if (mc.player == null || mc.level == null) return;
 
 		Screen screen = mc.gui.screen();
+		if (screen == null && SlayerAlert.INSTANCE.pollTest(now)) ding();
 		boolean menu = screen instanceof AbstractContainerScreen<?>;
 		boolean sackMenu = menu && strip(screen.getTitle().getString()).toLowerCase(Locale.ROOT).contains("sack");
 		t.onInventory(inventory(mc.player.getInventory()), menu, sackMenu, now);
@@ -259,6 +269,28 @@ public final class TrackerHooks {
 		g.pose().scale(s, s);
 		TrackerHud.draw(d, t, c, now);
 		g.pose().popMatrix();
+	}
+
+	private static void renderAlert(GuiGraphicsExtractor g) {
+		SlayerAlert a = SlayerAlert.INSTANCE;
+		String alert = a.current(System.currentTimeMillis());
+		if (alert == null) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (draw == null) draw = new GuiDraw(mc.font);
+		GuiDraw d = draw.frame(g);
+		float s = (float) a.scale;
+		int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+		g.pose().pushMatrix();
+		g.pose().translate(sw / 2f, Math.round(a.y / 100.0 * Math.max(0, sh - SlayerAlert.HEIGHT * s)));
+		g.pose().scale(s, s);
+		SlayerAlert.draw(d, alert);
+		g.pose().popMatrix();
+	}
+
+	private static void ding() {
+		float volume = (float) (SlayerAlert.INSTANCE.volume / 100);
+		if (volume <= 0) return;
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, volume));
 	}
 
 	// ---- helpers ------------------------------------------------------------------------------

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+**Slayer Miniboss Alert.** The miniboss's name shows on screen with a sound when your slayer quest spawns one, like an Atoned Champion.
+
+- It's in Slayers, and on the Home page with the Mining Tracker.
+- You can change the size, the position, the volume and how long it stays. The Test button shows you an example.
+- It also works when another mod hides that message or stacks it in chat.
+
 ## 1.4.0
 
 **A Home page.** The One For All category is now the first page you see. It has your version, anything that needs a look, and the menu's own settings:
