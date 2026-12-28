@@ -136,9 +136,9 @@ Items for goals: `mithril`, `titanium`, `diamond`, `gold`, `iron`, `coal`, `lapi
 
 ## Status
 
-The floating island menu is new in 1.1.0. It's been through automated tests in the game on 26.2 and 26.3 with the real mods installed, but not a real session on Hypixel yet.
+Everything has been tested in-game on Hypixel, on 26.2 and 26.3, with Skyblocker, SkyHanni, Feesh, SkyOcean, SBO, Butcher and Odin.
 
-Everything before that was tested in-game on Hypixel with the Skyblocker modpack for 26.2 (Skyblocker, SkyHanni, Feesh, SkyOcean, SBO) plus Butcher and Odin. The 26.3 version is newer and has only been through automated tests in the game, not a real session on Hypixel. The Mining Tracker's counting was reworked in 1.0.0, gemstones and blocks are new in 1.3.0, and coins per hour is new in 1.4.0. None of those have been checked against a real mining session yet. If a number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
+If a Mining Tracker number looks off, `/ofa tracker debug` shows where each count came from, and an issue with that output helps a lot.
 
 Some things to know:
 
