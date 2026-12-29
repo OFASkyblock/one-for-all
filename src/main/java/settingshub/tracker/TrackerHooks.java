@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -46,14 +48,19 @@ import settingshub.ui.GuiDraw;
  * box. Chat also goes to {@link SlayerAlert}, whose text and sound are here too.
  */
 public final class TrackerHooks {
-	private static final Pattern SCOREBOARD_POWDER = Pattern.compile("᠅ (Gemstone|Mithril|Glacite)(?: Powder)?: ([\\d,.]+)");
+	private static final Pattern SCOREBOARD_POWDER = Pattern.compile("᠅ (Gemstone|Mithril|Glacite)(?: Powder)?: ([\\d,.]++)(?![kKmMbB])");
 	private static final Pattern TAB_POWDER = Pattern.compile("^\\s*(Mithril|Gemstone|Glacite): ([\\d,.]+)\\s*$");
 	private static final Pattern AREA = Pattern.compile("^\\s*Area: (.+?)\\s*$");
 
+	private static final Pattern THOUSANDS = Pattern.compile("\\d{1,3}(?:\\.\\d{3})+");
+
 	private static ClientLevel lastLevel;
 	private static int ticks;
-	/** The tab list's "Area:" line, null when there isn't one. */
-	private static String area;
+	/** Whether the tab list has an "Area:" line, and whether that's a mining island. */
+	private static boolean hasArea, mining;
+	/** What the tracker's box says, worked out again a few times a second. */
+	private static TrackerHud.Box box;
+	private static long boxAt;
 	private static GuiDraw draw;
 	private static long lastGoalSave;
 
@@ -66,30 +73,16 @@ public final class TrackerHooks {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
 			if (config.goals.dirty()) config.save();
 		});
-		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-			if (overlay) return;
-			try {
-				onChat(message);
-			} catch (RuntimeException e) {
-				Hub.LOG.debug("[One For All] tracker couldn't read a chat message", e);
-			}
-		});
+		ClientReceiveMessageEvents.GAME.register(TrackerHooks::onMessage);
 		// SkyHanni's "Hide Sacks Change" and chat filters cancel the sack message; it still counts
-		ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
-			if (overlay) return;
-			try {
-				onChat(message);
-			} catch (RuntimeException e) {
-				Hub.LOG.debug("[One For All] tracker couldn't read a hidden chat message", e);
-			}
-		});
+		ClientReceiveMessageEvents.GAME_CANCELED.register(TrackerHooks::onMessage);
 		// Blocks that break in one hit never count as "being broken"
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> MiningTracker.INSTANCE.onDig(System.currentTimeMillis()));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			try {
 				tick(mc);
 			} catch (RuntimeException e) {
-				Hub.LOG.debug("[One For All] tracker tick failed", e);
+				failed("the tracker's tick", e);
 			}
 		});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
@@ -115,10 +108,31 @@ public final class TrackerHooks {
 
 	// ---- chat ---------------------------------------------------------------------------------
 
-	private static void onChat(Component message) {
+	private static void onMessage(Component message, boolean overlay) {
+		if (overlay) return;
 		long now = System.currentTimeMillis();
 		String plain = strip(message.getString());
-		if (SlayerAlert.INSTANCE.onChat(plain, now)) ding();
+		// Apart, so trouble with one doesn't stop the other
+		try {
+			if (SlayerAlert.INSTANCE.onChat(plain, now)) ding();
+		} catch (RuntimeException e) {
+			failed("the slayer alert", e);
+		}
+		try {
+			track(message, plain, now);
+		} catch (RuntimeException e) {
+			failed("the tracker, reading chat", e);
+		}
+	}
+
+	private static final Set<String> FAILED = new HashSet<>();
+
+	/** Says it in the log once. It would happen again every tick or message. */
+	private static void failed(String what, RuntimeException e) {
+		if (FAILED.add(what)) Hub.LOG.warn("[One For All] something went wrong in {}", what, e);
+	}
+
+	private static void track(Component message, String plain, long now) {
 		MiningTracker t = MiningTracker.INSTANCE;
 		if (plain.startsWith("[Sacks]")) {
 			// The items are listed in the hover text of the "+N items" and "-N items" parts. Several
@@ -149,12 +163,14 @@ public final class TrackerHooks {
 		if (mc.level != lastLevel) {
 			lastLevel = mc.level;
 			t.resetBaselines(now);
-			area = null;
+			mining = false;
+			hasArea = false;
 		}
 		if (mc.player == null || mc.level == null) return;
 
 		Screen screen = mc.gui.screen();
 		if (screen == null && SlayerAlert.INSTANCE.pollTest(now)) ding();
+
 		boolean menu = screen instanceof AbstractContainerScreen<?>;
 		boolean sackMenu = menu && strip(screen.getTitle().getString()).toLowerCase(Locale.ROOT).contains("sack");
 		t.onInventory(inventory(mc.player.getInventory()), menu, sackMenu, now);
@@ -183,15 +199,28 @@ public final class TrackerHooks {
 		}
 	}
 
+	/** The item data last seen in each slot, and the SkyBlock id in it if it's one that counts. */
+	private static CustomData[] slotData = new CustomData[0];
+	private static String[] slotIds = new String[0];
+
 	private static Map<String, Integer> inventory(Inventory inv) {
 		Map<String, Integer> counts = new HashMap<>();
-		for (int i = 0; i < inv.getContainerSize(); i++) {
+		int size = inv.getContainerSize();
+		if (slotData.length != size) {
+			slotData = new CustomData[size];
+			slotIds = new String[size];
+		}
+		for (int i = 0; i < size; i++) {
 			ItemStack stack = inv.getItem(i);
-			if (stack.isEmpty()) continue;
-			CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+			CustomData data = stack.isEmpty() ? null : stack.get(DataComponents.CUSTOM_DATA);
 			if (data == null) continue;
-			String id = data.copyTag().getStringOr("id", "");
-			if (MiningTracker.tracks(id)) counts.merge(id, stack.getCount(), Integer::sum);
+			// Reading the id copies all of the item's data, and data that changes is a new object
+			if (data != slotData[i]) {
+				String id = data.copyTag().getStringOr("id", "");
+				slotData[i] = data;
+				slotIds[i] = MiningTracker.tracks(id) ? id : null;
+			}
+			if (slotIds[i] != null) counts.merge(slotIds[i], stack.getCount(), Integer::sum);
 		}
 		return counts;
 	}
@@ -235,7 +264,8 @@ public final class TrackerHooks {
 				else inPowders = false;
 			}
 		}
-		area = foundArea;
+		hasArea = foundArea != null;
+		mining = miningArea(foundArea);
 	}
 
 	static boolean miningArea(String area) {
@@ -254,20 +284,23 @@ public final class TrackerHooks {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return;
 		long now = System.currentTimeMillis();
-		boolean show = miningArea(area) || t.minedHere(now) || (area == null || !c.onlyInMiningAreas) && t.recent(now);
+		boolean show = mining || t.minedHere(now) || (!hasArea || !c.onlyInMiningAreas) && t.recent(now);
 		if (!show) return;
 		if (c.showCoins) Prices.INSTANCE.wanted(now);
 		if (draw == null) draw = new GuiDraw(mc.font);
 		GuiDraw d = draw.frame(g);
-		int[] size = TrackerHud.size(d, t, c, now);
+		if (box == null || now - boxAt > 200 || now < boxAt) {
+			box = TrackerHud.box(d, t, c, now);
+			boxAt = now;
+		}
 		float s = (float) c.scale;
 		int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
-		float x = (float) (c.x / 100.0 * Math.max(0, sw - size[0] * s));
-		float y = (float) (c.y / 100.0 * Math.max(0, sh - size[1] * s));
+		float x = (float) (c.x / 100.0 * Math.max(0, sw - box.width * s));
+		float y = (float) (c.y / 100.0 * Math.max(0, sh - box.height * s));
 		g.pose().pushMatrix();
 		g.pose().translate(Math.round(x), Math.round(y));
 		g.pose().scale(s, s);
-		TrackerHud.draw(d, t, c, now);
+		TrackerHud.draw(d, box);
 		g.pose().popMatrix();
 	}
 
@@ -296,11 +329,14 @@ public final class TrackerHooks {
 	// ---- helpers ------------------------------------------------------------------------------
 
 	private static String strip(String s) {
-		return s == null ? "" : s.replaceAll("§.", "");
+		// Keeps the spaces in front: that's how loot lines are told apart
+		return s == null ? "" : s.indexOf('§') < 0 ? s : s.replaceAll("§.", "");
 	}
 
 	private static long number(String s) {
 		try {
+			// Dots are only read as what splits the thousands
+			if (s.indexOf('.') >= 0 && !THOUSANDS.matcher(s).matches()) return -1;
 			return Long.parseLong(s.replace(",", "").replace(".", ""));
 		} catch (NumberFormatException e) {
 			return -1;

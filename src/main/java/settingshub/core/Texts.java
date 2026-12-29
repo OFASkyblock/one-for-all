@@ -4,6 +4,11 @@ import net.minecraft.network.chat.Component;
 
 /** Turns the different "text" types the config libraries use into plain strings. */
 public final class Texts {
+	/** A text a mod holds, as it is. Nothing at all is an empty box, not the word "null". */
+	public static String raw(Object value) {
+		return value == null ? "" : String.valueOf(value);
+	}
+
 	private Texts() {}
 
 	public static String of(Object value) {

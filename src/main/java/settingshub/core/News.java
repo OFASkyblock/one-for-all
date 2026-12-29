@@ -1,8 +1,5 @@
 package settingshub.core;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,7 +52,7 @@ public final class News {
 			if (mod.problem != null || mod.version.isEmpty() || mod.settings.isEmpty()) continue;
 			Seen seen = mods.computeIfAbsent(mod.id, News::read);
 			Set<String> current = new LinkedHashSet<>();
-			for (Setting s : mod.settings) current.add(key(s));
+			for (Setting s : mod.settings) current.add(s.newsKey());
 			boolean changed = false;
 			if (seen.version.isEmpty()) {
 				seen.known.addAll(current);
@@ -77,7 +74,7 @@ public final class News {
 			}
 			if (changed) write(mod.id, seen);
 			int count = 0;
-			for (Setting s : mod.settings) if (seen.fresh.contains(key(s))) count++;
+			for (Setting s : mod.settings) if (seen.fresh.contains(s.newsKey())) count++;
 			if (count > 0) out.add(new Update(mod, tidy(seen.from), tidy(seen.version), count));
 		}
 		updates = List.copyOf(out);
@@ -90,7 +87,7 @@ public final class News {
 	public static boolean isNew(Setting s) {
 		if (updates.isEmpty()) return false;
 		Seen seen = mods.get(s.mod.id);
-		return seen != null && !seen.fresh.isEmpty() && seen.fresh.contains(key(s));
+		return seen != null && !seen.fresh.isEmpty() && seen.fresh.contains(s.newsKey());
 	}
 
 	/** Whether the feature is new, or something in it is. */
@@ -99,7 +96,7 @@ public final class News {
 		for (Impl impl : f.impls) {
 			Seen seen = mods.get(impl.mod.id);
 			if (seen == null || seen.fresh.isEmpty()) continue;
-			for (Setting s : impl.settings()) if (seen.fresh.contains(key(s))) return true;
+			for (Setting s : impl.settings()) if (seen.fresh.contains(s.newsKey())) return true;
 		}
 		return false;
 	}
@@ -118,7 +115,7 @@ public final class News {
 	 * A setting's name and what it's directly in. Not the whole path: mods move their pages around,
 	 * and a setting that only moved isn't new.
 	 */
-	private static String key(Setting s) {
+	static String key(Setting s) {
 		List<String> in = s.group.isEmpty() ? s.category : s.group;
 		return SPACES.matcher((in.isEmpty() ? "" : in.get(in.size() - 1)) + "|" + s.name).replaceAll(" ").toLowerCase(Locale.ROOT);
 	}
@@ -136,21 +133,14 @@ public final class News {
 	private static Seen read(String modId) {
 		Seen seen = new Seen();
 		if (dir == null) return seen;
-		try {
-			Path file = file(modId);
-			if (!Files.exists(file)) return seen;
-			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-				String text = line.length() > 1 ? line.substring(2) : "";
-				if (line.startsWith("v ")) seen.version = text;
-				else if (line.startsWith("f ")) seen.from = text;
-				else if (line.startsWith("+ ") || line.startsWith("- ")) {
-					seen.known.add(text);
-					if (line.startsWith("+")) seen.fresh.add(text);
-				}
+		for (String line : Store.lines(file(modId))) {
+			String text = line.length() > 1 ? line.substring(2) : "";
+			if (line.startsWith("v ")) seen.version = text;
+			else if (line.startsWith("f ")) seen.from = text;
+			else if (line.startsWith("+ ") || line.startsWith("- ")) {
+				seen.known.add(text);
+				if (line.startsWith("+")) seen.fresh.add(text);
 			}
-		} catch (IOException e) {
-			Hub.LOG.warn("[One For All] couldn't read the settings seen of {}", modId, e);
-			return new Seen();
 		}
 		return seen;
 	}
@@ -161,11 +151,6 @@ public final class News {
 		lines.add("v " + seen.version);
 		if (!seen.from.isEmpty()) lines.add("f " + seen.from);
 		for (String key : seen.known) lines.add((seen.fresh.contains(key) ? "+ " : "- ") + key);
-		try {
-			Files.createDirectories(dir);
-			Files.write(file(modId), lines, StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			Hub.LOG.warn("[One For All] couldn't write the settings seen of {}", modId, e);
-		}
+		Store.save(file(modId), lines);
 	}
 }

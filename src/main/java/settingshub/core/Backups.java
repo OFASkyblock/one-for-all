@@ -103,7 +103,10 @@ public final class Backups {
 		// Written under another name first, so a game closed halfway never leaves a broken backup
 		Path part = zip.resolveSibling(zip.getFileName() + ".part");
 		try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(part))) {
-			for (Path root : filesOf(modIds)) add(out, root);
+			for (Path root : filesOf(modIds)) add(out, root, false);
+		} catch (IOException | RuntimeException e) {
+			Files.deleteIfExists(part);
+			throw e;
 		}
 		Files.move(part, zip, StandardCopyOption.REPLACE_EXISTING);
 		if (auto) prune();
@@ -111,7 +114,8 @@ public final class Backups {
 		return zip.getFileName().toString();
 	}
 
-	private static void add(ZipOutputStream out, Path root) throws IOException {
+	/** @param all give up when a file can't be read, instead of leaving it out */
+	private static void add(ZipOutputStream out, Path root, boolean all) throws IOException {
 		List<Path> files;
 		if (Files.isDirectory(root)) {
 			try (Stream<Path> walk = Files.walk(root)) {
@@ -121,10 +125,20 @@ public final class Backups {
 			files = List.of(root);
 		}
 		for (Path file : files) {
-			if (!isSetting(configDir.relativize(file)) || Files.size(file) > MAX_FILE) continue;
+			if (!isSetting(configDir.relativize(file))) continue;
+			byte[] bytes;
+			try {
+				if (Files.size(file) > MAX_FILE) continue;
+				bytes = Files.readAllBytes(file);
+			} catch (IOException e) {
+				// Gone since it was listed, or another program has it locked. The rest is still worth having
+				if (all) throw e;
+				LOG.warn("[One For All] left {} out of the backup, it couldn't be read: {}", configDir.relativize(file), e.toString());
+				continue;
+			}
 			String entry = configDir.relativize(file).toString().replace('\\', '/');
 			out.putNextEntry(new ZipEntry(entry));
-			Files.copy(file, out);
+			out.write(bytes);
 			out.closeEntry();
 		}
 	}
@@ -229,7 +243,7 @@ public final class Backups {
 			try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(before))) {
 				for (String top : roots) {
 					Path path = configDir.resolve(top).normalize();
-					if (path.startsWith(configDir) && Files.exists(path)) add(out, path);
+					if (path.startsWith(configDir) && Files.exists(path)) add(out, path, true);
 				}
 			}
 			int count = 0;

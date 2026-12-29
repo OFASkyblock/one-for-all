@@ -2,6 +2,8 @@ package settingshub.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 /** The small shapes and text helpers the menu is built from, all made of plain rectangles. */
 final class Pixels {
@@ -121,10 +123,25 @@ final class Pixels {
 
 	// ---- text -------------------------------------------------------------------------------
 
+	private static final int ANY = Integer.MAX_VALUE;
+
+	private static List<String> remember(Draw d, String text, int max, int count, Supplier<List<String>> work) {
+		Map<Draw.Fitted, List<String>> memory = d.memory();
+		if (memory == null) return work.get();
+		Draw.Fitted key = new Draw.Fitted(text, max, count);
+		List<String> known = memory.get(key);
+		if (known == null) memory.put(key, known = List.copyOf(work.get()));
+		return known;
+	}
+
 	/** Cuts text to fit, adding "..." when it had to. */
 	static String fit(Draw d, String text, int max) {
 		if (text == null || max <= 0) return "";
 		if (d.width(text, false) <= max) return text;
+		return remember(d, text, max, 0, () -> List.of(cut(d, text, max))).get(0);
+	}
+
+	private static String cut(Draw d, String text, int max) {
 		int lo = 0, hi = text.length();
 		while (lo < hi) {
 			int mid = (lo + hi + 1) / 2;
@@ -141,34 +158,44 @@ final class Pixels {
 		return text.substring(start);
 	}
 
+	/** Every line of it. Not to be changed: the next frame may get the same list. */
 	static List<String> wrap(Draw d, String text, int max) {
-		List<String> lines = new ArrayList<>();
-		for (String paragraph : text.split("\n")) {
-			StringBuilder line = new StringBuilder();
-			for (String word : paragraph.split(" ")) {
-				if (word.isEmpty()) continue;
-				String next = line.length() == 0 ? word : line + " " + word;
-				if (d.width(next, false) > max && line.length() > 0) {
-					lines.add(line.toString());
-					line = new StringBuilder(word);
-				} else {
-					line = new StringBuilder(next);
-				}
-			}
-			if (line.length() > 0) lines.add(line.toString());
-		}
-		return lines;
+		return remember(d, text, max, ANY, () -> split(d, text, max, ANY));
 	}
 
 	/** Wrapped to at most {@code count} lines, the last one cut with "..." if there was more. */
 	static List<String> lines(Draw d, String text, int max, int count) {
-		List<String> all = wrap(d, text, max);
-		List<String> out = new ArrayList<>();
-		for (int i = 0; i < all.size() && i < count; i++) {
-			boolean cut = i == count - 1 && all.size() > count;
-			out.add(fit(d, cut ? all.get(i) + " " + all.get(i + 1) + "..." : all.get(i), max));
+		return remember(d, text, max, count, () -> {
+			// One more than asked, to know there is more. The rest of a long description is never measured
+			List<String> all = split(d, text, max, count + 1);
+			List<String> out = new ArrayList<>();
+			for (int i = 0; i < all.size() && i < count; i++) {
+				boolean cut = i == count - 1 && all.size() > count;
+				out.add(fit(d, cut ? all.get(i) + " " + all.get(i + 1) + "..." : all.get(i), max));
+			}
+			return out;
+		});
+	}
+
+	/** The first lines of it, {@code most} of them or a few more. */
+	private static List<String> split(Draw d, String text, int max, int most) {
+		List<String> lines = new ArrayList<>();
+		for (String paragraph : text.split("\n")) {
+			String line = "";
+			for (String word : paragraph.split(" ")) {
+				if (word.isEmpty()) continue;
+				String next = line.isEmpty() ? word : line + " " + word;
+				if (!line.isEmpty() && d.width(next, false) > max) {
+					lines.add(line);
+					if (lines.size() >= most) return lines;
+					next = word;
+				}
+				line = next;
+			}
+			if (!line.isEmpty()) lines.add(line);
+			if (lines.size() >= most) return lines;
 		}
-		return out;
+		return lines;
 	}
 
 	static String firstSentence(String text) {

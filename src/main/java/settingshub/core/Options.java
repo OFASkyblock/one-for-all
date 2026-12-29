@@ -1,10 +1,5 @@
 package settingshub.core;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
@@ -28,17 +23,10 @@ public final class Options {
 		autoBackup = true;
 		checkUpdates = true;
 		lastPage = "";
-		if (!Files.exists(file)) return;
-		Properties p = new Properties();
-		try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			p.load(in);
-		} catch (IOException | IllegalArgumentException e) {
-			Hub.LOG.warn("[One For All] couldn't read menu.properties", e);
-			return;
-		}
-		startWhereLeft = Boolean.parseBoolean(p.getProperty("startWhereLeft", "false").trim());
-		autoBackup = Boolean.parseBoolean(p.getProperty("autoBackup", "true").trim());
-		checkUpdates = Boolean.parseBoolean(p.getProperty("checkUpdates", "true").trim());
+		Properties p = Store.properties(file);
+		startWhereLeft = Store.bool(p, "startWhereLeft", false);
+		autoBackup = Store.bool(p, "autoBackup", true);
+		checkUpdates = Store.bool(p, "checkUpdates", true);
 		lastPage = p.getProperty("lastPage", "");
 	}
 
@@ -49,14 +37,7 @@ public final class Options {
 		p.setProperty("autoBackup", Boolean.toString(autoBackup));
 		p.setProperty("checkUpdates", Boolean.toString(checkUpdates));
 		p.setProperty("lastPage", lastPage);
-		try {
-			Files.createDirectories(file.getParent());
-			try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-				p.store(out, "One For All menu");
-			}
-		} catch (IOException e) {
-			Hub.LOG.warn("[One For All] couldn't write menu.properties", e);
-		}
+		Store.save(file, p, "One For All menu");
 	}
 
 	/** Remembers the page, writing the file only when it's needed. */

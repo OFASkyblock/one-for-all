@@ -73,6 +73,12 @@ final class PreviewDraw implements Draw {
 		return (c < 256 ? widths[c] : 5) + 1;
 	}
 
+	private final java.util.Map<Fitted, java.util.List<String>> fitted = new java.util.HashMap<>();
+
+	public java.util.Map<Fitted, java.util.List<String>> memory() {
+		return fitted;
+	}
+
 	@Override
 	public void fill(int x0, int y0, int x1, int y1, int argb) {
 		if (x1 <= x0 || y1 <= y0) return;

@@ -25,6 +25,8 @@ public final class Impl {
 	public final List<String> group;
 	public String description;
 	public Topics.Place place;
+	/** Asked for on every card, every frame, and they never change. */
+	private final String where, key;
 
 	public Impl(ModEntry mod, String title, Setting toggle, Setting single, List<String> category, List<String> group) {
 		this.mod = mod;
@@ -33,6 +35,10 @@ public final class Impl {
 		this.single = single;
 		this.category = List.copyOf(category);
 		this.group = List.copyOf(group);
+		List<String> parts = new ArrayList<>(category);
+		parts.addAll(group);
+		this.where = String.join(" > ", parts);
+		this.key = mod.id + "|" + where + "|" + title;
 		Setting main = toggle != null ? toggle : single;
 		this.description = main == null ? "" : main.description;
 	}
@@ -43,9 +49,12 @@ public final class Impl {
 
 	/** Where it is in the mod's own menu, like "Mining > Powder Tracker". */
 	public String where() {
-		List<String> parts = new ArrayList<>(category);
-		parts.addAll(group);
-		return String.join(" > ", parts);
+		return where;
+	}
+
+	/** A name for it that stays the same after the mods are read again. */
+	String key() {
+		return key;
 	}
 
 	/** Every setting it has, main one first. */

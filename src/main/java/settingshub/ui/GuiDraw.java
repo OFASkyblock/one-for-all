@@ -23,12 +23,26 @@ public final class GuiDraw implements Draw {
 	private final Font font;
 	private GuiGraphicsExtractor g;
 
+	/** How wide texts are, and how they were cut to fit. Forgotten now and then, in case the font changes. */
+	private final Map<String, Integer> widths = new HashMap<>(), boldWidths = new HashMap<>();
+	private final Map<Fitted, List<String>> fitted = new HashMap<>();
+	private long forgottenAt;
+	private static final long KEEP_MS = 5_000;
+	private static final int KEEP = 4_000;
+
 	public GuiDraw(Font font) {
 		this.font = font;
 	}
 
 	public GuiDraw frame(GuiGraphicsExtractor g) {
 		this.g = g;
+		long now = System.currentTimeMillis();
+		if (now - forgottenAt > KEEP_MS || now < forgottenAt || widths.size() > KEEP || fitted.size() > KEEP) {
+			forgottenAt = now;
+			widths.clear();
+			boldWidths.clear();
+			fitted.clear();
+		}
 		return this;
 	}
 
@@ -51,7 +65,15 @@ public final class GuiDraw implements Draw {
 	@Override
 	public int width(String s, boolean bold) {
 		if (s == null || s.isEmpty()) return 0;
-		return bold ? font.width(component(s, true)) : font.width(s);
+		Map<String, Integer> known = bold ? boldWidths : widths;
+		Integer width = known.get(s);
+		if (width == null) known.put(s, width = bold ? font.width(component(s, true)) : font.width(s));
+		return width;
+	}
+
+	@Override
+	public Map<Fitted, List<String>> memory() {
+		return fitted;
 	}
 
 	private static Component component(String s, boolean bold) {

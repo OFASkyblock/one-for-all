@@ -109,6 +109,12 @@ public final class Share {
 
 	/** A mod's shareable settings by their number. Any two that can't be told apart are left out. */
 	private static Map<Integer, Setting> byId(ModEntry mod) {
+		// The window makes a code for every mod and category, so this is only worked out the first time
+		if (mod.shareIds == null) mod.shareIds = Map.copyOf(ids(mod));
+		return mod.shareIds;
+	}
+
+	private static Map<Integer, Setting> ids(ModEntry mod) {
 		Map<Integer, Setting> out = new HashMap<>();
 		Set<Integer> twice = new HashSet<>();
 		for (Setting s : mod.settings) if (out.put(id(s), s) != null) twice.add(id(s));

@@ -134,7 +134,7 @@ public final class MoulConfigAdapter implements Adapter {
 			setting = dropdown(entry, option, dropdown, valueType, name, description, path);
 		} else if (annotation(field, "ConfigEditorText") != null && valueType == String.class) {
 			setting = Setting.text(entry, name, description, path,
-					() -> String.valueOf(Reflect.call(option, "get")),
+					() -> Texts.raw(Reflect.call(option, "get")),
 					text -> {
 						set(option, text);
 						return true;
@@ -186,7 +186,7 @@ public final class MoulConfigAdapter implements Adapter {
 						set(option, list.get(Math.floorMod(index + direction, list.size())));
 					});
 		}
-		return Setting.link(entry, name, description, path, () -> String.valueOf(Reflect.call(option, "get")));
+		return Setting.link(entry, name, description, path, () -> Texts.raw(Reflect.call(option, "get")));
 	}
 
 	private static void set(Object option, Object value) {

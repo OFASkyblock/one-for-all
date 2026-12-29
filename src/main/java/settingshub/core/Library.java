@@ -1,6 +1,7 @@
 package settingshub.core;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -57,12 +58,64 @@ public final class Library {
 
 	/** Features switched on in more than one mod at once. */
 	public List<Feature> conflicts(ModEntry mod) {
-		List<Feature> out = new ArrayList<>();
-		for (Feature feature : features) {
-			if (mod != null && !feature.hasMod(mod)) continue;
-			if (feature.conflicting()) out.add(feature);
+		lookAgain();
+		if (clashes == null || mod != clashMod) {
+			List<Feature> out = new ArrayList<>();
+			for (Feature feature : features) {
+				if (mod != null && !feature.hasMod(mod)) continue;
+				if (feature.conflicting()) out.add(feature);
+			}
+			clashes = List.copyOf(out);
+			clashMod = mod;
 		}
-		return out;
+		return clashes;
+	}
+
+	/** How many features are switched on. */
+	public int on() {
+		lookAgain();
+		if (on < 0) {
+			on = 0;
+			for (Feature feature : features) if (feature.isOn()) on++;
+		}
+		return on;
+	}
+
+	private List<Feature> clashes;
+	private ModEntry clashMod;
+	private int on = -1, seenWrites;
+	private long seenAt;
+
+	/**
+	 * Asking every mod what's on takes a while, and the menu wants to know every frame. So the answer
+	 * is kept until something is changed here, or for half a second in case it's changed elsewhere.
+	 */
+	private void lookAgain() {
+		long now = System.currentTimeMillis();
+		if (seenWrites == Setting.writes() && now - seenAt < 500 && now >= seenAt) return;
+		seenWrites = Setting.writes();
+		seenAt = now;
+		clashes = null;
+		on = -1;
+	}
+
+	/** What's in each topic and each of its subcategories, for one mod or all of them. */
+	private Map<Object, List<Feature>> places;
+	private ModEntry placesMod;
+	private int placesMoves;
+
+	private List<Feature> at(Object place, ModEntry mod) {
+		if (places == null || placesMod != mod || placesMoves != Prefs.moves()) {
+			places = new IdentityHashMap<>();
+			placesMod = mod;
+			placesMoves = Prefs.moves();
+			for (Feature feature : features) {
+				if (mod != null && !feature.hasMod(mod)) continue;
+				places.computeIfAbsent(feature.place.topic(), k -> new ArrayList<>()).add(feature);
+				places.computeIfAbsent(feature.place.sub(), k -> new ArrayList<>()).add(feature);
+			}
+		}
+		return places.getOrDefault(place, List.of());
 	}
 
 	/**
@@ -70,32 +123,17 @@ public final class Library {
 	 * @param mod null for every mod
 	 */
 	public List<Feature> in(Topic topic, Topic.Sub sub, ModEntry mod) {
-		List<Feature> out = new ArrayList<>();
-		for (Feature feature : features) {
-			if (feature.place.topic() != topic) continue;
-			if (sub != null && feature.place.sub() != sub) continue;
-			if (mod != null && !feature.hasMod(mod)) continue;
-			out.add(feature);
-		}
-		return out;
+		return Collections.unmodifiableList(at(sub == null ? topic : sub, mod));
 	}
 
 	public int count(Topic topic, Topic.Sub sub, ModEntry mod) {
-		int count = 0;
-		for (Feature feature : features) {
-			if (feature.place.topic() != topic) continue;
-			if (sub != null && feature.place.sub() != sub) continue;
-			if (mod != null && !feature.hasMod(mod)) continue;
-			count++;
-		}
-		return count;
+		return at(sub == null ? topic : sub, mod).size();
 	}
 
 	public int count(ModEntry mod) {
+		if (mod == null) return features.size();
 		int count = 0;
-		for (Feature feature : features) {
-			if (mod == null || feature.hasMod(mod)) count++;
-		}
+		for (Feature feature : features) if (feature.hasMod(mod)) count++;
 		return count;
 	}
 

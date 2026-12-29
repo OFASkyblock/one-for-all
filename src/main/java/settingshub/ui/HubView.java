@@ -3,10 +3,11 @@ package settingshub.ui;
 import static settingshub.ui.Pixels.*;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import settingshub.core.Backups;
 import settingshub.core.Feature;
 import settingshub.core.History;
@@ -120,13 +121,16 @@ public final class HubView {
 	private boolean searchFocused;
 	private Setting editing;
 	private final TextField editField = new TextField(256);
+	/** What the setting was when you started typing. */
+	private String editFrom = "";
 	private Setting dragging;
 	private int dragX0, dragW;
 	private double scroll, sideScroll, tabScroll;
 	private boolean revealTopic, revealTab;
 	private Feature reveal;
 	private int lastCols, lastStep = 1;
-	private final Map<String, Float> anim = new HashMap<>();
+	/** How far each switch has slid, by its feature or setting. */
+	private final Map<Object, Float> anim = new IdentityHashMap<>();
 
 	// ---- per-frame layout --------------------------------------------------------------------
 	int sw, sh;
@@ -327,6 +331,7 @@ public final class HubView {
 		dragging = null;
 		grabbed = null;
 		reveal = null;
+		anim.clear();
 		if (modFilter != null) {
 			String id = modFilter.id;
 			modFilter = null;
@@ -965,6 +970,7 @@ public final class HubView {
 		}
 
 		// Hovering tells the rest: anything cut short, and where it comes from
+		if (!hover) return;
 		tip.add(f.title);
 		String full = describe(f);
 		if (!full.isEmpty() && (lines.isEmpty() || !String.join(" ", lines).equals(full.trim()))) tip.add(full);
@@ -1016,10 +1022,12 @@ public final class HubView {
 		return desc.isEmpty() ? f.main().where() : firstSentence(desc);
 	}
 
+	private static final Pattern SAYS_NOTHING = Pattern.compile("(?:enables?|toggles?) (?:the|this) feature\\.?", Pattern.CASE_INSENSITIVE);
+
 	/** Its description, unless that only says "Enable the feature." */
 	private static String describe(Feature f) {
 		String desc = f.description();
-		return desc.toLowerCase(java.util.Locale.ROOT).matches("(enables?|toggles?) (the|this) feature\\.?") ? "" : desc;
+		return desc.length() < 30 && SAYS_NOTHING.matcher(desc).matches() ? "" : desc;
 	}
 
 	private static boolean hasIsland(Feature f) {
@@ -1035,7 +1043,7 @@ public final class HubView {
 	private void flipSwitch(Draw d, Feature f, int x, int y) {
 		boolean on = f.isOn();
 		boolean hover = over(x - 3, y - 3, x + SWITCH_W + 3, y + SWITCH_H + 3);
-		toggle(d, x, y, approach("f" + System.identityHashCode(f), on ? 1 : 0), hover);
+		toggle(d, x, y, approach(f, on ? 1 : 0), hover);
 		hit(x - 3, y - 3, x + SWITCH_W + 3, y + SWITCH_H + 3, c -> {
 			if (!f.merged()) f.toggle();
 			else if (on && !f.conflicting()) f.turnOff();
@@ -1336,7 +1344,7 @@ public final class HubView {
 		switch (s.kind) {
 			case TOGGLE -> {
 				boolean hover = !locked && over(x - 3, cy - 9, right + 3, cy + 9);
-				toggle(d, x, cy - 6, approach("s" + System.identityHashCode(s), s.getBoolean() ? 1 : 0), hover);
+				toggle(d, x, cy - 6, approach(s, s.getBoolean() ? 1 : 0), hover);
 				if (locked) d.fill(x - 1, cy - 7, right + 1, cy + 7, 0x80202028);
 				else hit(x - 3, cy - 9, right + 3, cy + 9, c -> s.toggle(), null);
 			}
@@ -1387,7 +1395,7 @@ public final class HubView {
 					int caret = x + 4 + d.width(value, false) + 1;
 					d.fill(caret, y + 2, caret + 1, y + 12, 0xFFFFFFFF);
 				}
-				if (!locked) hit(x, y, right, y + 14, c -> startEdit(s), List.of("Click to type. Enter keeps it, Esc cancels."));
+				if (!locked) hit(x, y, right, y + 14, c -> startEdit(s), List.of("Click to type, or paste with Ctrl+V. Enter keeps it, Esc cancels."));
 			}
 		}
 		return x;
@@ -1944,6 +1952,13 @@ public final class HubView {
 					else searchFocused = false;
 				}
 				case 256 -> escape();
+				case 86 -> { // Ctrl+V
+					if (ctrl) field.paste(host.clipboard());
+					if (field == search) scroll = 0;
+				}
+				case 67 -> { // Ctrl+C
+					if (ctrl && !field.text().isEmpty()) host.copy(field.text());
+				}
 				default -> {}
 			}
 			return true;
@@ -1952,7 +1967,7 @@ public final class HubView {
 			undoLast();
 			return true;
 		}
-		if (ctrl && key == 70) { // Ctrl+F
+		if (ctrl && key == 70 && popup == null) { // Ctrl+F
 			searchFocused = true;
 			return true;
 		}
@@ -2011,7 +2026,8 @@ public final class HubView {
 	private void startEdit(Setting s) {
 		commitEdit();
 		editing = s;
-		editField.set(s.getText());
+		editFrom = s.getText();
+		editField.set(editFrom);
 		searchFocused = false;
 	}
 
@@ -2019,7 +2035,7 @@ public final class HubView {
 		if (editing == null) return;
 		Setting s = editing;
 		editing = null;
-		if (!editField.text().equals(s.getText())) s.setText(editField.text());
+		if (!editField.text().equals(editFrom)) s.setText(editField.text());
 	}
 
 	// ==========================================================================================
@@ -2056,7 +2072,7 @@ public final class HubView {
 		d.endClip();
 	}
 
-	private float approach(String key, float target) {
+	private float approach(Object key, float target) {
 		float now = anim.getOrDefault(key, target);
 		now += (target - now) * 0.35f;
 		if (Math.abs(target - now) < 0.01f) now = target;
@@ -2088,9 +2104,12 @@ public final class HubView {
 	static final class TextField {
 		private final StringBuilder text = new StringBuilder();
 		private final int max;
+		/** As long as what was in it already, if that's more: it may never come out shorter than it went in. */
+		private int limit;
 
 		TextField(int max) {
 			this.max = max;
+			this.limit = max;
 		}
 
 		String text() {
@@ -2099,7 +2118,8 @@ public final class HubView {
 
 		void set(String value) {
 			text.setLength(0);
-			if (value != null) text.append(value, 0, Math.min(value.length(), max));
+			if (value != null) text.append(value);
+			limit = Math.max(max, text.length());
 		}
 
 		void clear() {
@@ -2107,7 +2127,12 @@ public final class HubView {
 		}
 
 		void insert(int codePoint) {
-			if (text.length() < max) text.appendCodePoint(codePoint);
+			if (text.length() < limit) text.appendCodePoint(codePoint);
+		}
+
+		/** One line of it: line breaks and other control characters become spaces or go. */
+		void paste(String value) {
+			if (value != null) value.strip().replaceAll("[\\r\\n\\t]+", " ").codePoints().filter(c -> c >= 32 && c != 127).forEach(this::insert);
 		}
 
 		void backspace() {

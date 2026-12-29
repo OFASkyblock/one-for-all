@@ -1,13 +1,17 @@
 package settingshub.core;
 
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Small reflection helpers. Every Skyblock mod and config library is reached through here,
@@ -36,8 +40,12 @@ public final class Reflect {
 	/** The first of the names that can be loaded, or null if none can. */
 	public static Class<?> findClass(String... names) {
 		for (String name : names) {
+			Class<?> known = CLASSES.get(name);
+			if (known != null) return known;
 			try {
-				return Class.forName(name, false, loader());
+				Class<?> found = Class.forName(name, false, loader());
+				CLASSES.put(name, found);
+				return found;
 			} catch (ClassNotFoundException | LinkageError ignored) {
 				// try the next name
 			}
@@ -74,7 +82,8 @@ public final class Reflect {
 	}
 
 	private static Set<Class<?>> allSupertypes(Class<?> type) {
-		Set<Class<?>> seen = new HashSet<>();
+		// In the order they're found, the class itself first, so a method is always picked the same way
+		Set<Class<?>> seen = new LinkedHashSet<>();
 		Deque<Class<?>> todo = new ArrayDeque<>();
 		todo.add(type);
 		while (!todo.isEmpty()) {
@@ -102,7 +111,7 @@ public final class Reflect {
 		return method == null ? null : invoke(method, target, args);
 	}
 
-	private static final java.util.Map<String, Boolean> HAS_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final Map<String, Boolean> HAS_CACHE = new ConcurrentHashMap<>();
 
 	public static boolean hasMethod(Object target, String name, int argCount) {
 		if (target == null) return false;
@@ -134,7 +143,6 @@ public final class Reflect {
 
 	private static Object invoke(Method method, Object target, Object[] args) {
 		try {
-			method.setAccessible(true);
 			return method.invoke(target, args);
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause() == null ? e : e.getCause();
@@ -147,12 +155,31 @@ public final class Reflect {
 	}
 
 	/** Lookups happen every frame for the visible rows and thousands of times per refresh, so they're cached. */
-	private static final java.util.Map<String, java.util.Optional<Method>> METHOD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final Map<Class<?>, Map<String, Optional<Method>>> METHODS = new ConcurrentHashMap<>();
+	private static final Map<Class<?>, Map<String, Optional<Field>>> FIELDS = new ConcurrentHashMap<>();
+	/** Only the ones that were found: a mod's class may still turn up later. */
+	private static final Map<String, Class<?>> CLASSES = new ConcurrentHashMap<>();
 
 	private static Method findMethod(Class<?> start, String name, Object[] args) {
-		StringBuilder key = new StringBuilder(start.getName()).append('#').append(name);
-		for (Object arg : args) key.append(',').append(arg == null ? "null" : arg.getClass().getName());
-		return METHOD_CACHE.computeIfAbsent(key.toString(), k -> java.util.Optional.ofNullable(searchMethod(start, name, args))).orElse(null);
+		String key = name;
+		if (args.length > 0) {
+			StringBuilder text = new StringBuilder(name);
+			for (Object arg : args) text.append(',').append(arg == null ? "null" : arg.getClass().getName());
+			key = text.toString();
+		}
+		Map<String, Optional<Method>> known = METHODS.computeIfAbsent(start, k -> new ConcurrentHashMap<>());
+		Optional<Method> found = known.get(key);
+		if (found == null) {
+			found = Optional.ofNullable(open(searchMethod(start, name, args)));
+			known.put(key, found);
+		}
+		return found.orElse(null);
+	}
+
+	/** Lets it be used even when it's private. One in a locked module may still work without. */
+	private static <T extends AccessibleObject> T open(T member) {
+		if (member != null) member.trySetAccessible();
+		return member;
 	}
 
 	private static Method searchMethod(Class<?> start, String name, Object[] args) {
@@ -202,7 +229,6 @@ public final class Reflect {
 		Field field = findField(target.getClass(), name);
 		if (field == null) throw new Missing(target.getClass().getName() + "." + name + " not found");
 		try {
-			field.setAccessible(true);
 			return field.get(target);
 		} catch (IllegalAccessException | RuntimeException e) {
 			throw new Missing("could not read " + field, e);
@@ -215,7 +241,6 @@ public final class Reflect {
 		Field field = findField(target.getClass(), name);
 		if (field == null) throw new Missing(target.getClass().getName() + "." + name + " not found");
 		try {
-			field.setAccessible(true);
 			field.set(target, value);
 		} catch (IllegalAccessException | RuntimeException e) {
 			throw new Missing("could not write " + field, e);
@@ -228,7 +253,6 @@ public final class Reflect {
 			throw new Missing(type.getName() + "." + name + " (static) not found");
 		}
 		try {
-			field.setAccessible(true);
 			return field.get(null);
 		} catch (IllegalAccessException | RuntimeException e) {
 			throw new Missing("could not read " + field, e);
@@ -236,6 +260,10 @@ public final class Reflect {
 	}
 
 	private static Field findField(Class<?> type, String name) {
+		return FIELDS.computeIfAbsent(type, k -> new ConcurrentHashMap<>()).computeIfAbsent(name, k -> Optional.ofNullable(open(searchField(type, name)))).orElse(null);
+	}
+
+	private static Field searchField(Class<?> type, String name) {
 		for (Class<?> each = type; each != null; each = each.getSuperclass()) {
 			try {
 				return each.getDeclaredField(name);

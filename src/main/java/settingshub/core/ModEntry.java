@@ -3,6 +3,7 @@ package settingshub.core;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.client.gui.screens.Screen;
 
 /** One installed mod in the hub: its settings, how to save them and how to open its own menu. */
@@ -24,9 +25,14 @@ public final class ModEntry {
 	/** Why the settings couldn't be read, null when they were. */
 	public String problem;
 
+	/** Kept by {@link Share}: its settings by their number in a setup code. Null until they're asked for. */
+	Map<Integer, Setting> shareIds;
+
 	private Runnable saver;
 	private MenuOpener opener;
 	private boolean dirty;
+	/** The problem is that it couldn't be saved, which is over once it can. */
+	private boolean unsaved;
 
 	public ModEntry(String id, String name) {
 		this.id = id;
@@ -60,9 +66,12 @@ public final class ModEntry {
 		try {
 			saver.run();
 			dirty = false;
+			if (unsaved) problem = null;
+			unsaved = false;
 		} catch (Throwable t) {
 			Hub.LOG.error("[One For All] couldn't save {}", name, t);
 			problem = "Couldn't save: " + Setting.describe(t);
+			unsaved = true;
 		}
 	}
 

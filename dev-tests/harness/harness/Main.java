@@ -239,14 +239,7 @@ public final class Main {
     Backups.applyPendingRestore(bcfg);
     check(java.nio.file.Files.readString(bcfg.resolve("odin.json")).equals("evil"), "(the normal entry in it was restored)");
 
-    // Search ranking
     System.out.println("Search:");
-    List<Setting> all = new ArrayList<>(); all.addAll(rc.settings); all.addAll(sh.settings); all.addAll(sbo.settings);
-    String q = "waypoints"; String[] terms = {q};
-    List<Setting> hits = all.stream().filter(s -> s.matches(terms)).sorted(Comparator.comparingInt(s -> s.rank(q, terms))).toList();
-    System.out.println("  'waypoints' -> " + hits.stream().map(s -> s.mod.name + ":" + s.name).toList());
-    check(hits.size() == 2, "finds the SkyHanni and SBO waypoint settings");
-
     { // Everything written about a feature or its options is searched, and the best match comes first
       ModEntry m = new ModEntry("skyhanni", "SkyHanni"), b = new ModEntry("butcher", "Butcher");
       java.util.function.BiFunction<String, String, Setting> mk = (label0, desc) -> { boolean[] v = {false}; return Setting.toggle(m, label0, desc, "", () -> v[0], x -> v[0] = x); };
@@ -283,6 +276,7 @@ public final class Main {
       check(built.size() == 2 && built.get(0).title.equals("Tunnel Maps") && built.get(0).options.size() == 2 && built.get(1).title.equals("Fetchur Solver"), "a page with its own switch is one feature: " + built);
     }
     failures += SetupTest.run();
+    failures += FixesTest.run();
     System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
     System.exit(failures == 0 ? 0 : 1);
   }

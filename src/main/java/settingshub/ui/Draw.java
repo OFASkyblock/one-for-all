@@ -1,6 +1,7 @@
 package settingshub.ui;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The few drawing calls the hub makes. The game implements them over Minecraft's GUI graphics
@@ -8,6 +9,17 @@ import java.util.List;
  * image without starting the game. Coordinates are GUI pixels, colours are ARGB.
  */
 public interface Draw {
+	/** Text and the room it had. {@code count} is how many lines at most, 0 for one that's cut. */
+	record Fitted(String text, int max, int count) {}
+
+	/**
+	 * Remembers text that was cut or wrapped to fit, because the same lines are drawn frame after
+	 * frame and measuring them is most of the work. Null for one that doesn't.
+	 */
+	default Map<Fitted, List<String>> memory() {
+		return null;
+	}
+
 	/** Filled rectangle from (x0, y0) to (x1, y1), exclusive. */
 	void fill(int x0, int y0, int x1, int y1, int argb);
 

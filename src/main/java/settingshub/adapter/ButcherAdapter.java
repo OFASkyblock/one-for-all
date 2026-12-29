@@ -206,7 +206,7 @@ public final class ButcherAdapter implements Adapter {
 		}
 		if (Numbers.isNumber(type)) {
 			return Setting.text(entry, name, NOTE, "",
-					() -> String.valueOf(get(config, field)),
+					() -> Numbers.plain(get(config, field)),
 					text -> {
 						Object parsed = Numbers.parse(text, type);
 						if (parsed == null) return false;
@@ -215,7 +215,7 @@ public final class ButcherAdapter implements Adapter {
 					});
 		}
 		if (type == String.class) {
-			return Setting.text(entry, name, NOTE, "", () -> String.valueOf(get(config, field)), text -> {
+			return Setting.text(entry, name, NOTE, "", () -> Texts.raw(get(config, field)), text -> {
 				set(config, field, text);
 				return true;
 			});

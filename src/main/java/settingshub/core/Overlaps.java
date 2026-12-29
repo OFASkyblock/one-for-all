@@ -2,6 +2,7 @@ package settingshub.core;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,13 +62,20 @@ public final class Overlaps {
 		Map<Impl, Boolean> used = new IdentityHashMap<>();
 		List<Feature> out = new ArrayList<>();
 
+		// Every known overlap looks at the same few mods, so work out their names once
+		Map<Impl, String> names = new IdentityHashMap<>();
+		Map<String, List<Impl>> switches = new HashMap<>();
+		for (Impl impl : impls) {
+			if (impl.toggle == null) continue;
+			names.put(impl, Words.key(impl.title));
+			switches.computeIfAbsent(impl.mod.id.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(impl);
+		}
+
 		for (Known known : KNOWN) {
 			List<Impl> found = new ArrayList<>();
 			for (Map.Entry<String, Pattern> entry : known.byMod.entrySet()) {
-				for (Impl impl : impls) {
-					if (used.containsKey(impl) || impl.toggle == null) continue;
-					if (!impl.mod.id.toLowerCase(Locale.ROOT).equals(entry.getKey())) continue;
-					if (entry.getValue().matcher(Words.key(impl.title)).find()) {
+				for (Impl impl : switches.getOrDefault(entry.getKey(), List.of())) {
+					if (!used.containsKey(impl) && entry.getValue().matcher(names.get(impl)).find()) {
 						found.add(impl);
 						break;
 					}
@@ -83,8 +91,8 @@ public final class Overlaps {
 		Map<String, List<Impl>> byName = new LinkedHashMap<>();
 		for (Impl impl : impls) {
 			if (used.containsKey(impl) || impl.toggle == null) continue;
-			String key = Words.key(impl.title);
-			if (key.split(" ").length < 2 || DIFFERENT.contains(key)) continue; // one word says too little to merge on
+			String key = names.get(impl);
+			if (key.indexOf(' ') < 0 || DIFFERENT.contains(key)) continue; // one word says too little to merge on
 			byName.computeIfAbsent(impl.place.topic().name + "|" + key, k -> new ArrayList<>()).add(impl);
 		}
 		for (List<Impl> group : byName.values()) {

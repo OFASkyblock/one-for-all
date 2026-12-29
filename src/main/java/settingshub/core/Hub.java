@@ -49,16 +49,11 @@ public final class Hub {
 			new YaclAdapter());
 
 	private static List<ModEntry> mods = List.of();
-	private static long lastRefresh;
 
 	private Hub() {}
 
 	public static List<ModEntry> mods() {
 		return mods;
-	}
-
-	public static long lastRefresh() {
-		return lastRefresh;
 	}
 
 	/** The mods {@link #warmUp} still has to read, null before it started. */
@@ -117,7 +112,6 @@ public final class Hub {
 		found.sort(Comparator.comparing((ModEntry e) -> e.name.toLowerCase(Locale.ROOT)));
 		mods = List.copyOf(found);
 		News.compare(mods);
-		lastRefresh = System.currentTimeMillis();
 		int total = found.stream().mapToInt(e -> e.settings.size()).sum();
 		LOG.info("[One For All] read {} settings from {} mods in {} ms", total, found.size(), (System.nanoTime() - start) / 1_000_000);
 	}
@@ -137,6 +131,8 @@ public final class Hub {
 			try {
 				entry.source = adapter.name();
 				adapter.load(mod, entry, host);
+				// Another reader may have tripped over it before this one
+				entry.problem = null;
 				return entry;
 			} catch (Throwable t) {
 				LOG.warn("[One For All] {} couldn't read {}", adapter.name(), meta.getName(), t);

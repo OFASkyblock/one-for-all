@@ -450,6 +450,18 @@ public final class MiningTracker {
 		}
 	}
 
+	/** A message somebody typed: "[123] [MVP+] Name: ...", "Party > Name: ...", "From Name: ...". */
+	private static final Pattern TYPED = Pattern.compile("^(?:(?:Party|Guild|Officer|Co-op) > |From |To )?(?:\\[[^\\]]*] ?|[^\\w\\s\\[] ?){0,8}\\w{2,16}(?: \\[[^\\]]*])?: .*");
+
+	/** Whether items may have just come out of a stash. Not when somebody only talks about one. */
+	static boolean fromStash(String plain) {
+		String lower = plain.toLowerCase(Locale.ROOT);
+		if (!lower.contains("stash")) return false;
+		// "You have 12 materials stashed away!" comes up every so often, and moves nothing
+		if (lower.startsWith("from stash")) return true;
+		return !lower.contains("stashed away") && !TYPED.matcher(plain).matches();
+	}
+
 	/** Any chat line: catches "Moved 64 Mithril from your Sacks to your inventory." */
 	public void onChat(String plain, long now) {
 		if (plain == null) return;
@@ -458,7 +470,7 @@ public final class MiningTracker {
 			supercraftAt = now;
 			supercraftText = plain.toLowerCase(Locale.ROOT);
 		} else if (plain.startsWith("You have successfully transferred your items from this stash to your sacks")) stashAt = now;
-		else if (plain.toLowerCase(Locale.ROOT).contains("stash")) settle(now);
+		else if (fromStash(plain)) settle(now);
 		Matcher m = WITHDRAW.matcher(plain);
 		if (!m.find()) return;
 		Unit unit = byName(m.group(2));
@@ -474,6 +486,11 @@ public final class MiningTracker {
 	 * items leaving the inventory go into a sack and will show up in the next sack message.
 	 */
 	public void onInventory(Map<String, Integer> countsById, boolean menuOpen, boolean sackMenu, long now) {
+		// Called every tick, and nearly always nothing moved
+		if (inventoryBase != null && countsById.equals(inventoryCounts)) {
+			if (menuOpen) lastMenuAt = now;
+			return;
+		}
 		EnumMap<Resource, Long> now_ = new EnumMap<>(Resource.class), enchanted = new EnumMap<>(Resource.class);
 		// Bought or looted items that just arrived, and bigger items chat already explained, in base items
 		EnumMap<Resource, Long> skipped = new EnumMap<>(Resource.class), known = new EnumMap<>(Resource.class);

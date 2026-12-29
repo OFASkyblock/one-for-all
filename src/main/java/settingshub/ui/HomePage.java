@@ -21,9 +21,6 @@ final class HomePage {
 	private static final int ROW = 20, HEAD = 14, SPACE = 8;
 
 	private final HubView v;
-	/** Counting what's on asks every mod, so not every frame. */
-	private int on;
-	private long countedAt;
 
 	HomePage(HubView view) {
 		v = view;
@@ -35,16 +32,11 @@ final class HomePage {
 		Theme t = Theme.OWN;
 
 		// ---- what you have ----
-		if (System.currentTimeMillis() - countedAt > 1000) {
-			countedAt = System.currentTimeMillis();
-			on = 0;
-			for (Feature f : v.lib().features) if (f.isOn()) on++;
-		}
 		int mods = 0;
 		for (ModEntry mod : v.lib().mods) if (!mod.id.equals(Hub.MOD_ID)) mods++;
 		String mc = v.host.minecraft();
 		d.text(fit(d, "Version " + v.host.version() + (mc.isEmpty() ? "" : " for Minecraft " + mc), w), x, y, HubView.TEXT, false, false);
-		d.text(fit(d, many(mods, "mod") + ", " + many(v.lib().features.size(), "feature") + ", " + number(on) + " switched on", w), x, y + 11, HubView.FAINT, false, false);
+		d.text(fit(d, many(mods, "mod") + ", " + many(v.lib().features.size(), "feature") + ", " + number(v.lib().on()) + " switched on", w), x, y + 11, HubView.FAINT, false, false);
 		y += 26;
 
 		// ---- what needs a look ----

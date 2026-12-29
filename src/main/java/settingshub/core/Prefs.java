@@ -1,8 +1,5 @@
 package settingshub.core;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,7 +20,14 @@ public final class Prefs {
 	/** Feature key to "Topic\tSub". */
 	private static final Map<String, String> moved = new LinkedHashMap<>();
 
+	/** Goes up whenever a feature is moved, so a {@link Library} knows to sort itself again. */
+	private static int moves;
+
 	private Prefs() {}
+
+	static int moves() {
+		return moves;
+	}
 
 	public static void init(Path configDir) {
 		dir = configDir.resolve("oneforall");
@@ -38,7 +42,7 @@ public final class Prefs {
 
 	/** One mod's version of a feature, as a stable name. */
 	public static String key(Impl impl) {
-		return impl.mod.id + "|" + impl.where() + "|" + impl.title;
+		return impl.key();
 	}
 
 	public static boolean isFavourite(Feature feature) {
@@ -72,6 +76,7 @@ public final class Prefs {
 			else moved.put(key(impl), place.topic().name + "\t" + place.sub().name);
 		}
 		feature.place = place == null ? feature.autoPlace : place;
+		moves++;
 		List<String> lines = new ArrayList<>();
 		for (Map.Entry<String, String> e : moved.entrySet()) lines.add(e.getKey() + "\t" + e.getValue());
 		write("categories.txt", lines);
@@ -82,23 +87,10 @@ public final class Prefs {
 	}
 
 	private static List<String> read(String file) {
-		if (dir == null) return List.of();
-		try {
-			Path path = dir.resolve(file);
-			return Files.exists(path) ? Files.readAllLines(path, StandardCharsets.UTF_8) : List.of();
-		} catch (IOException e) {
-			Hub.LOG.warn("[One For All] couldn't read {}", file, e);
-			return List.of();
-		}
+		return dir == null ? List.of() : Store.lines(dir.resolve(file));
 	}
 
 	private static void write(String file, List<String> lines) {
-		if (dir == null) return;
-		try {
-			Files.createDirectories(dir);
-			Files.write(dir.resolve(file), lines, StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			Hub.LOG.warn("[One For All] couldn't write {}", file, e);
-		}
+		if (dir != null) Store.save(dir.resolve(file), lines);
 	}
 }

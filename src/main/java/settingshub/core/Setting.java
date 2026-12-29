@@ -39,7 +39,6 @@ public final class Setting {
 	public final String description;
 	/** Where it sits inside the mod's own menu, like "Dungeons > Croesus". Can be empty. */
 	public final String path;
-	final String searchText;
 
 	private BooleanSupplier boolGet;
 	private Consumer<Boolean> boolSet;
@@ -81,13 +80,17 @@ public final class Setting {
 	/** The last thing that went wrong on this row, shown in its tooltip. */
 	public String error;
 
+	/** Whether {@link #error} is about reading it, which can sort itself out. */
+	private boolean unreadable;
+	private String key, newsKey;
+	private static int writes;
+
 	private Setting(ModEntry mod, Kind kind, String name, String description, String path) {
 		this.mod = mod;
 		this.kind = kind;
 		this.name = clean(name);
 		this.description = clean(description);
 		this.path = clean(path);
-		this.searchText = (this.name + "\n" + this.path + "\n" + mod.name + "\n" + this.description).toLowerCase(Locale.ROOT);
 		// Until an adapter says otherwise, the whole path is menu structure
 		this.category = clean(Arrays.asList(this.path.split(" > ")));
 	}
@@ -96,6 +99,8 @@ public final class Setting {
 	public Setting place(List<String> category, List<String> group) {
 		this.category = clean(category);
 		this.group = clean(group);
+		key = null;
+		newsKey = null;
 		return this;
 	}
 
@@ -206,7 +211,9 @@ public final class Setting {
 		if (Double.isNaN(value)) return "?";
 		if (integer || value == Math.rint(value) && Math.abs(value) < 1e9) return Long.toString(Math.round(value));
 		String text = String.format(Locale.ROOT, "%.2f", value);
-		return text.replaceAll("0+$", "").replaceAll("\\.$", "");
+		int end = text.length();
+		while (text.charAt(end - 1) == '0') end--;
+		return text.substring(0, text.charAt(end - 1) == '.' ? end - 1 : end);
 	}
 
 	// ---- writing -------------------------------------------------------------------------
@@ -290,37 +297,18 @@ public final class Setting {
 		return placeholder ? "" : description;
 	}
 
-	public boolean matches(String[] terms) {
-		for (String term : terms) {
-			if (!searchText.contains(term)) return false;
-		}
-		return true;
-	}
-
-	/** Lower is a better match: name hits first, then path, then description. */
-	public int rank(String query, String[] terms) {
-		String lowerName = name.toLowerCase(Locale.ROOT);
-		if (query.isEmpty()) return 3;
-		if (lowerName.equals(query)) return 0;
-		if (lowerName.startsWith(query)) return 1;
-		boolean allInName = true;
-		for (String term : terms) {
-			if (!lowerName.contains(term)) {
-				allInName = false;
-				break;
-			}
-		}
-		if (allInName) return 2;
-		if (path.toLowerCase(Locale.ROOT).contains(terms[0])) return 3;
-		return 4;
-	}
-
 	private <T> T read(Supplier<T> reader, T fallback) {
 		try {
-			return reader.get();
+			T value = reader.get();
+			if (unreadable) {
+				unreadable = false;
+				error = null;
+			}
+			return value;
 		} catch (Throwable t) {
 			if (error == null) {
 				error = "Couldn't read: " + describe(t);
+				unreadable = true;
 				Hub.LOG.warn("[One For All] couldn't read {} / {}", mod.name, name, t);
 			}
 			return fallback;
@@ -333,7 +321,9 @@ public final class Setting {
 		try {
 			writer.run();
 			error = null;
+			unreadable = false;
 			mod.markDirty();
+			writes++;
 			return true;
 		} catch (Throwable t) {
 			error = "Couldn't change: " + describe(t);
@@ -344,7 +334,19 @@ public final class Setting {
 
 	/** Names this setting the same way after the mods are read again. */
 	String key() {
-		return mod.id + "|" + String.join(">", category) + "|" + String.join(">", group) + "|" + name + "|" + kind;
+		if (key == null) key = mod.id + "|" + String.join(">", category) + "|" + String.join(">", group) + "|" + name + "|" + kind;
+		return key;
+	}
+
+	/** Names it for {@link News}: see there. */
+	String newsKey() {
+		if (newsKey == null) newsKey = News.key(this);
+		return newsKey;
+	}
+
+	/** Goes up with every change made from the hub. */
+	static int writes() {
+		return writes;
 	}
 
 	static String describe(Throwable t) {

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.2
+
+**A lot of small fixes, and it's lighter to run.**
+
+**Faster**
+
+- The menu and the Mining Tracker box do much less work every frame, so they take less away from your FPS.
+- The Share window opens faster.
+
+**Fixed**
+
+- Clicking a text setting that's longer than 256 characters and leaving it again cut the rest off.
+- The Mining Tracker missed items for a few seconds whenever somebody wrote "stash" in chat.
+- If the game crashed while the mod was saving, the broken file could stop the game from starting next time, or lose your goals.
+- Typing a number that's too big for a setting could turn it into a completely different number. Now it isn't accepted.
+- Some numbers showed up oddly, like 0.10000000149011612 instead of 0.1.
+- Small changes to some sliders couldn't be undone.
+- A backup failed completely if just one file couldn't be read.
+- "Couldn't save" stayed on screen after the save had worked.
+
+**New:** paste into text boxes with Ctrl+V, and copy with Ctrl+C.
+
 ## 1.5.1
 
 **The menu opens much faster.** It used to freeze the game for about a second each time, and longer the first time. Most of that was the mod sorting every setting into its category again from the start.

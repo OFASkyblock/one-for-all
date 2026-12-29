@@ -172,19 +172,17 @@ public final class SboAdapter implements Adapter {
 							number -> Reflect.call(configEntry, "setNumber", (Number) number));
 				}
 				return Setting.text(entry, name, description, path,
-						() -> String.valueOf(Reflect.call(configEntry, "getValue")),
+						() -> Numbers.plain(Reflect.call(configEntry, "getValue")),
 						text -> {
-							try {
-								Reflect.call(configEntry, "setNumber", (Number) Double.parseDouble(text.trim().replace(",", "")));
-								return true;
-							} catch (NumberFormatException e) {
-								return false;
-							}
+							Object number = Numbers.parse(text, current == null ? Double.class : current.getClass());
+							if (number == null) return false;
+							Reflect.call(configEntry, "setNumber", (Number) ((Number) number).doubleValue());
+							return true;
 						});
 			}
 			case "StringEntry":
 				return Setting.text(entry, name, description, path,
-						() -> String.valueOf(Reflect.call(configEntry, "getValue")),
+						() -> Texts.raw(Reflect.call(configEntry, "getValue")),
 						text -> {
 							Reflect.call(configEntry, "set", text);
 							return true;

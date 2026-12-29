@@ -76,6 +76,7 @@ public final class HubScreen extends Screen implements HubView.Host {
 		if (!impl.mod.openMenu(this, impl.title)) {
 			refreshOnInit = false;
 			returnTo = null;
+			view.say("Couldn't open " + impl.mod.name + "'s menu.");
 		}
 	}
 

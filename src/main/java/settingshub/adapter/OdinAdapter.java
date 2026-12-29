@@ -128,7 +128,7 @@ public final class OdinAdapter implements Adapter {
 						});
 			case "StringSetting":
 				return Setting.text(entry, name, description, path,
-						() -> String.valueOf(Reflect.call(s, "getValue")),
+						() -> Texts.raw(Reflect.call(s, "getValue")),
 						text -> {
 							Object length = Reflect.callIfPresent(s, "getLength");
 							if (length instanceof Integer max && text.length() > max) return false;

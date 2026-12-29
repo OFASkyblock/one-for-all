@@ -67,7 +67,7 @@ public final class History {
 			last.steps += steps;
 			last.time = now;
 			boolean back = s.kind == Setting.Kind.CYCLE ? last.steps == 0 || last.afterText.equals(last.beforeText)
-					: last.afterText.equals(last.beforeText);
+					: last.after.equals(last.before);
 			if (back) changes.remove(changes.size() - 1);
 			return;
 		}

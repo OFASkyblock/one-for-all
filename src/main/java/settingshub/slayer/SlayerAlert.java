@@ -1,16 +1,10 @@
 package settingshub.slayer;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import settingshub.core.Store;
 import settingshub.ui.Draw;
 
 /**
@@ -19,7 +13,6 @@ import settingshub.ui.Draw;
  */
 public final class SlayerAlert {
 	public static final SlayerAlert INSTANCE = new SlayerAlert();
-	private static final Logger LOG = LoggerFactory.getLogger("One For All");
 
 	/**
 	 * "MINIBOSS! An Atoned Champion spawned!", and the older "SLAYER MINI-BOSS Atoned Champion has spawned!".
@@ -91,19 +84,12 @@ public final class SlayerAlert {
 
 	public void load(Path configDir) {
 		file = configDir.resolve("oneforall").resolve("slayer.properties");
-		if (!Files.exists(file)) return;
-		Properties p = new Properties();
-		try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			p.load(in);
-		} catch (IOException | IllegalArgumentException e) {
-			LOG.warn("[One For All] couldn't read slayer.properties", e);
-			return;
-		}
-		enabled = Boolean.parseBoolean(p.getProperty("enabled", "true").trim());
-		volume = number(p, "volume", volume, 0, 100);
-		seconds = number(p, "seconds", seconds, 1, 10);
-		scale = number(p, "scale", scale, 1, 5);
-		y = number(p, "y", y, 0, 100);
+		Properties p = Store.properties(file);
+		enabled = Store.bool(p, "enabled", true);
+		volume = Store.number(p, "volume", volume, 0, 100);
+		seconds = Store.number(p, "seconds", seconds, 1, 10);
+		scale = Store.number(p, "scale", scale, 1, 5);
+		y = Store.number(p, "y", y, 0, 100);
 	}
 
 	public void save() {
@@ -114,23 +100,6 @@ public final class SlayerAlert {
 		p.setProperty("seconds", Double.toString(seconds));
 		p.setProperty("scale", Double.toString(scale));
 		p.setProperty("y", Double.toString(y));
-		try {
-			Files.createDirectories(file.getParent());
-			try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-				p.store(out, "One For All slayer miniboss alert");
-			}
-		} catch (IOException e) {
-			LOG.warn("[One For All] couldn't write slayer.properties", e);
-		}
-	}
-
-	private static double number(Properties p, String key, double fallback, double min, double max) {
-		try {
-			String v = p.getProperty(key);
-			double n = v == null ? fallback : Double.parseDouble(v.trim());
-			return Double.isNaN(n) ? fallback : Math.max(min, Math.min(max, n));
-		} catch (NumberFormatException e) {
-			return fallback;
-		}
+		Store.save(file, p, "One For All slayer miniboss alert");
 	}
 }

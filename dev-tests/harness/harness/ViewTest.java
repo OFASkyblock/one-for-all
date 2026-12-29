@@ -275,6 +275,37 @@ public final class ViewTest {
 		view.keyPressed(257, false);
 		check("typing fills a text box, got " + goal[0], goal[0].equals("100k"));
 		draw();
+		// A long text, looked at and left alone, or added to
+		goal[0] = "a, ".repeat(200);
+		draw();
+		click("Goal", 150, 0, 0);
+		view.keyPressed(257, false);
+		check("a long text isn't cut short by clicking it, " + goal[0].length() + " left", goal[0].length() == 600);
+		draw();
+		click("Goal", 150, 0, 0);
+		view.keyPressed(259, false);
+		view.keyPressed(257, false);
+		check("nor by changing it, " + goal[0].length() + " left", goal[0].length() == 599);
+		goal[0] = "old";
+		draw();
+		click("Goal", 150, 0, 0);
+		goal[0] = "changed by the mod";
+		view.keyPressed(257, false);
+		check("a box you didn't type in leaves the setting alone: " + goal[0], goal[0].equals("changed by the mod"));
+		goal[0] = "";
+		clipboard = "  250k\r\n";
+		draw();
+		click("Goal", 150, 0, 0);
+		view.keyPressed(86, true);
+		view.keyPressed(257, false);
+		check("Ctrl+V pastes one line: \"" + goal[0] + "\"", goal[0].equals("250k"));
+		draw();
+		click("Goal", 150, 0, 0);
+		view.keyPressed(67, true);
+		view.keyPressed(256, false);
+		check("Ctrl+C copies it", clipboard.equals("250k"));
+		goal[0] = "100k";
+		draw();
 		click("Edit");
 		check("Edit opens the mod's own menu", openedIn == chest.impls.get(0));
 

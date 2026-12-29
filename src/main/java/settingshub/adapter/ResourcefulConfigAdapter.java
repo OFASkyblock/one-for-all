@@ -184,22 +184,24 @@ public final class ResourcefulConfigAdapter implements Adapter {
 					double min = ((Number) Reflect.annotationValue(range, "min")).doubleValue();
 					double max = ((Number) Reflect.annotationValue(range, "max")).doubleValue();
 					return Setting.slider(entry, name, description, path, min, max, integer ? 1 : 0, integer,
-							() -> getNumber(value, type), number -> setNumber(value, type, number));
+							() -> getNumber(value, type).doubleValue(), number -> setNumber(value, type, number));
 				}
 				return Setting.text(entry, name, description, path,
-						() -> integer ? Long.toString(Math.round(getNumber(value, type))) : Double.toString(getNumber(value, type)),
+						() -> Numbers.plain(getNumber(value, type)),
 						text -> {
+							Object number = Numbers.parse(text, integer ? Long.class : Double.class);
+							if (number == null || Numbers.parse(text, CLASSES.get(type)) == null) return false;
 							try {
-								setNumber(value, type, Double.parseDouble(text.trim().replace(",", "")));
+								setNumber(value, type, ((Number) number).doubleValue());
 								return true;
-							} catch (NumberFormatException | IllegalStateException e) {
-								return false;
+							} catch (IllegalStateException e) {
+								return false; // outside the mod's own limits
 							}
 						});
 			}
 			case "STRING":
 				return Setting.text(entry, name, description, path,
-						() -> String.valueOf(Reflect.call(value, "getString")),
+						() -> Texts.raw(Reflect.call(value, "getString")),
 						text -> Boolean.TRUE.equals(Reflect.call(value, "setString", text)));
 			case "ENUM":
 				return Setting.cycle(entry, name, description, path,
@@ -218,8 +220,11 @@ public final class ResourcefulConfigAdapter implements Adapter {
 		}
 	}
 
-	private static double getNumber(Object value, String type) {
-		Object number = switch (type) {
+	private static final Map<String, Class<?>> CLASSES = Map.of("BYTE", Byte.class, "SHORT", Short.class, "INTEGER", Integer.class,
+			"LONG", Long.class, "FLOAT", Float.class, "DOUBLE", Double.class);
+
+	private static Number getNumber(Object value, String type) {
+		return (Number) switch (type) {
 			case "BYTE" -> Reflect.call(value, "getByte");
 			case "SHORT" -> Reflect.call(value, "getShort");
 			case "INTEGER" -> Reflect.call(value, "getInt");
@@ -227,7 +232,6 @@ public final class ResourcefulConfigAdapter implements Adapter {
 			case "FLOAT" -> Reflect.call(value, "getFloat");
 			default -> Reflect.call(value, "getDouble");
 		};
-		return ((Number) number).doubleValue();
 	}
 
 	private static void setNumber(Object value, String type, double number) {

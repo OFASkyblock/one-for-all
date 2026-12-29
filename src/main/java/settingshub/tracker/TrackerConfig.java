@@ -1,21 +1,14 @@
 package settingshub.tracker;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Properties;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import settingshub.core.Store;
 
 /** The mining tracker's options, kept in config/oneforall/tracker.properties. */
 public final class TrackerConfig {
 	public static final TrackerConfig INSTANCE = new TrackerConfig();
-	private static final Logger LOG = LoggerFactory.getLogger("One For All");
 
 	public boolean enabled = true;
 	public boolean onlyInMiningAreas = true;
@@ -33,22 +26,15 @@ public final class TrackerConfig {
 
 	public void load(Path configDir) {
 		file = configDir.resolve("oneforall").resolve("tracker.properties");
-		if (!Files.exists(file)) return;
-		Properties p = new Properties();
-		try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			p.load(in);
-		} catch (IOException e) {
-			LOG.warn("[One For All] couldn't read tracker.properties", e);
-			return;
-		}
-		enabled = bool(p, "enabled", enabled);
-		onlyInMiningAreas = bool(p, "onlyInMiningAreas", onlyInMiningAreas);
-		showPerHour = bool(p, "showPerHour", showPerHour);
-		showTime = bool(p, "showTime", showTime);
-		showCoins = bool(p, "showCoins", showCoins);
-		x = number(p, "x", x, 0, 100);
-		y = number(p, "y", y, 0, 100);
-		scale = number(p, "scale", scale, 0.5, 2);
+		Properties p = Store.properties(file);
+		enabled = Store.bool(p, "enabled", enabled);
+		onlyInMiningAreas = Store.bool(p, "onlyInMiningAreas", onlyInMiningAreas);
+		showPerHour = Store.bool(p, "showPerHour", showPerHour);
+		showTime = Store.bool(p, "showTime", showTime);
+		showCoins = Store.bool(p, "showCoins", showCoins);
+		x = Store.number(p, "x", x, 0, 100);
+		y = Store.number(p, "y", y, 0, 100);
+		scale = Store.number(p, "scale", scale, 0.5, 2);
 		hidden.clear();
 		for (String name : p.getProperty("hidden", "").split(",")) {
 			for (MiningTracker.Resource r : MiningTracker.Resource.values()) if (r.name().equals(name.trim())) hidden.add(r);
@@ -80,19 +66,7 @@ public final class TrackerConfig {
 			p.setProperty("progress." + r.name(), Long.toString(goals.progress(r)));
 		}
 		goals.saved();
-		try {
-			Files.createDirectories(file.getParent());
-			try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-				p.store(out, "One For All mining tracker");
-			}
-		} catch (IOException e) {
-			LOG.warn("[One For All] couldn't write tracker.properties", e);
-		}
-	}
-
-	private static boolean bool(Properties p, String key, boolean fallback) {
-		String v = p.getProperty(key);
-		return v == null ? fallback : Boolean.parseBoolean(v.trim());
+		Store.save(file, p, "One For All mining tracker");
 	}
 
 	private static long whole(Properties p, String key) {
@@ -101,15 +75,6 @@ public final class TrackerConfig {
 			return v == null ? 0 : Long.parseLong(v.trim());
 		} catch (NumberFormatException e) {
 			return 0;
-		}
-	}
-
-	private static double number(Properties p, String key, double fallback, double min, double max) {
-		try {
-			String v = p.getProperty(key);
-			return v == null ? fallback : Math.max(min, Math.min(max, Double.parseDouble(v.trim())));
-		} catch (NumberFormatException e) {
-			return fallback;
 		}
 	}
 }
