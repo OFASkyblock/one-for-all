@@ -24,6 +24,16 @@ public final class Library {
 
 	/** Turns every mod's settings into features, sorts them into topics and merges overlaps. */
 	public static Library build(List<ModEntry> mods) {
+		List<Feature> features = sort(mods);
+		for (Feature feature : features) {
+			Topics.Place moved = Prefs.movedPlace(feature);
+			if (moved != null) feature.place = moved;
+		}
+		return new Library(mods, features);
+	}
+
+	/** The features in these mods, each where it belongs by itself. */
+	static List<Feature> sort(List<ModEntry> mods) {
 		List<Impl> impls = new ArrayList<>();
 		for (ModEntry mod : mods) {
 			try {
@@ -33,12 +43,7 @@ public final class Library {
 				if (mod.problem == null) mod.problem = "Couldn't sort its settings: " + Setting.describe(t);
 			}
 		}
-		List<Feature> features = Overlaps.merge(impls);
-		for (Feature feature : features) {
-			Topics.Place moved = Prefs.movedPlace(feature);
-			if (moved != null) feature.place = moved;
-		}
-		return new Library(mods, features);
+		return Overlaps.merge(impls);
 	}
 
 	public List<Feature> favourites(ModEntry mod) {

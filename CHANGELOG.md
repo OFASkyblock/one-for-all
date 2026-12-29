@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.1
+
+**The menu opens much faster.** It used to freeze the game for about a second each time, and longer the first time. Most of that was the mod sorting every setting into its category again from the start.
+
+- Sorting is a lot quicker, and it remembers where everything went.
+- Your mods are read once when the game has started, so the first time you open the menu is quick too.
+
+**Fixed:** on 26.3, changes to Odin's settings weren't saved by the menu, because Odin 0.4 saves in a different way.
+
 ## 1.5.0
 
 **Slayer Miniboss Alert.** The miniboss's name shows on screen with a sound when your slayer quest spawns one, like an Atoned Champion.

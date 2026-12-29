@@ -2,6 +2,8 @@ package settingshub.core;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The hub's categories and how a feature is sorted into one. Nothing in the mods says "this is a
@@ -213,14 +215,26 @@ public final class Topics {
 	 * @param group    the sections inside that ("Powder Tracker")
 	 */
 	public static Place classify(String modId, List<String> category, List<String> group, String title, String description) {
+		return KNOWN.computeIfAbsent(new Asked(modId, category, group, title, description), Topics::sort);
+	}
+
+	private record Asked(String modId, List<String> category, List<String> group, String title, String description) {}
+
+	/** Where features were sorted to earlier. The same feature always goes to the same place. */
+	private static final Map<Asked, Place> KNOWN = new ConcurrentHashMap<>();
+
+	private static Place sort(Asked asked) {
+		List<List<String>> category = asked.category.stream().map(Words::tokens).toList();
+		List<List<String>> group = asked.group.stream().map(Words::tokens).toList();
+		List<String> title = Words.tokens(asked.title), description = Words.tokens(asked.description);
 		Topic best = null;
 		double bestScore = 0;
 		for (Topic topic : ALL) {
-			double score = prior(modId, category, topic);
-			for (int i = 0; i < category.size(); i++) score += hits(topic.keywords, category.get(i)) * (i == 0 ? 5 : 4);
-			for (String part : group) score += hits(topic.keywords, part) * 3;
-			score += hits(topic.keywords, title) * 3;
-			score += Math.min(2, hits(topic.keywords, description));
+			double score = prior(asked.modId, asked.category, topic);
+			for (int i = 0; i < category.size(); i++) score += topic.keywords.hits(category.get(i)) * (i == 0 ? 5 : 4);
+			for (List<String> part : group) score += topic.keywords.hits(part) * 3;
+			score += topic.keywords.hits(title) * 3;
+			score += Math.min(2, topic.keywords.hits(description));
 			if (topic.generic) score *= 0.8;
 			if (score > bestScore) {
 				bestScore = score;
@@ -231,17 +245,17 @@ public final class Topics {
 		return new Place(best, sub(best, category, group, title, description));
 	}
 
-	private static Topic.Sub sub(Topic topic, List<String> category, List<String> group, String title, String description) {
+	private static Topic.Sub sub(Topic topic, List<List<String>> category, List<List<String>> group, List<String> title, List<String> description) {
 		Topic.Sub best = topic.general;
 		double bestScore = 0;
 		for (Topic.Sub sub : topic.subs) {
 			double score = 0;
 			// The outermost category is usually the topic itself ("Mining"), the next one is the useful bit ("HotM")
-			for (int i = 1; i < category.size(); i++) score += hits(sub.keywords, category.get(i)) * 4;
-			if (category.size() == 1) score += hits(sub.keywords, category.get(0)) * 2;
-			for (String part : group) score += hits(sub.keywords, part) * 3;
-			score += hits(sub.keywords, title) * 3;
-			score += Math.min(2, hits(sub.keywords, description));
+			for (int i = 1; i < category.size(); i++) score += sub.keywords.hits(category.get(i)) * 4;
+			if (category.size() == 1) score += sub.keywords.hits(category.get(0)) * 2;
+			for (List<String> part : group) score += sub.keywords.hits(part) * 3;
+			score += sub.keywords.hits(title) * 3;
+			score += Math.min(2, sub.keywords.hits(description));
 			if (score > bestScore) {
 				bestScore = score;
 				best = sub;
@@ -267,15 +281,5 @@ public final class Topics {
 			};
 			default -> 0;
 		};
-	}
-
-	private static double hits(List<Topic.Keyword> keywords, String text) {
-		if (text == null || text.isEmpty()) return 0;
-		List<String> tokens = Words.tokens(text);
-		double total = 0;
-		for (Topic.Keyword keyword : keywords) {
-			if (Words.containsPhrase(tokens, keyword.tokens)) total += keyword.weight;
-		}
-		return total;
 	}
 }

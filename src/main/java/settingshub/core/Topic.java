@@ -1,7 +1,9 @@
 package settingshub.core;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One of the hub's own categories, like Mining, and its subcategories, like HotM. Features from
@@ -18,7 +20,7 @@ public final class Topic {
 	public final List<Sub> subs = new ArrayList<>();
 	/** The catch-all subcategory, always last. */
 	public final Sub general;
-	final List<Keyword> keywords = new ArrayList<>();
+	final Keywords keywords;
 
 	Topic(String name, String description, String icon, int color, boolean generic, String keywords) {
 		this.name = name;
@@ -26,7 +28,7 @@ public final class Topic {
 		this.icon = icon;
 		this.color = color;
 		this.generic = generic;
-		this.keywords.addAll(Keyword.parse(keywords));
+		this.keywords = new Keywords(keywords);
 		this.general = new Sub(this, "General", icon, "");
 	}
 
@@ -52,13 +54,13 @@ public final class Topic {
 		public final String name;
 		/** A vanilla item's registry path, drawn beside features in this subcategory. */
 		public final String icon;
-		final List<Keyword> keywords;
+		final Keywords keywords;
 
 		Sub(Topic topic, String name, String icon, String keywords) {
 			this.topic = topic;
 			this.name = name;
 			this.icon = icon;
-			this.keywords = Keyword.parse(keywords);
+			this.keywords = new Keywords(keywords);
 		}
 
 		@Override
@@ -77,14 +79,29 @@ public final class Topic {
 			this.weight = tokens.size() > 1 ? 1.5 : 1.0;
 		}
 
-		/** "hotm, heart of the mountain, powder" */
-		static List<Keyword> parse(String list) {
-			List<Keyword> out = new ArrayList<>();
+	}
+
+	/** A topic's keywords by their first word, so a text is only compared with the ones it could contain. */
+	static final class Keywords {
+		private final Map<String, List<Keyword>> byFirst = new HashMap<>();
+
+		/** @param list like "hotm, heart of the mountain, powder" */
+		Keywords(String list) {
 			for (String part : list.split(",")) {
 				List<String> tokens = Words.tokens(part.trim());
-				if (!tokens.isEmpty()) out.add(new Keyword(tokens));
+				if (!tokens.isEmpty()) byFirst.computeIfAbsent(tokens.get(0), k -> new ArrayList<>()).add(new Keyword(tokens));
 			}
-			return out;
+		}
+
+		/** The weight of every keyword in the text. Each counts once, however often it's in there. */
+		double hits(List<String> text) {
+			double total = 0;
+			for (int i = 0; i < text.size(); i++) {
+				List<Keyword> starting = byFirst.get(text.get(i));
+				if (starting == null || text.indexOf(text.get(i)) < i) continue;
+				for (Keyword keyword : starting) if (Words.containsPhrase(text, keyword.tokens)) total += keyword.weight;
+			}
+			return total;
 		}
 	}
 }

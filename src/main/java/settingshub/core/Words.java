@@ -19,8 +19,17 @@ public final class Words {
 	public static List<String> tokens(String text) {
 		List<String> out = new ArrayList<>();
 		if (text == null) return out;
-		for (String raw : text.toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) {
-			if (!raw.isEmpty()) out.add(stem(raw));
+		// By hand, not with a regex: this runs for every name and description each time the menu opens
+		String lower = text.toLowerCase(Locale.ROOT);
+		int start = -1;
+		for (int i = 0; i <= lower.length(); i++) {
+			char c = i < lower.length() ? lower.charAt(i) : ' ';
+			if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+				if (start < 0) start = i;
+			} else if (start >= 0) {
+				out.add(stem(lower.substring(start, i)));
+				start = -1;
+			}
 		}
 		return out;
 	}

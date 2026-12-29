@@ -1,7 +1,9 @@
 package settingshub.core;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -59,9 +61,49 @@ public final class Hub {
 		return lastRefresh;
 	}
 
-	/** Re-reads every mod. Cheap enough to run each time the hub opens (a few frames at worst). */
+	/** The mods {@link #warmUp} still has to read, null before it started. */
+	private static Iterator<ModContainer> toWarm;
+	private static final List<ModEntry> warmed = new ArrayList<>();
+	private static int warmTicks;
+	private static long warmLongest;
+
+	/**
+	 * Reading a mod the first time in a game is slow, because its settings code has to load first. So
+	 * once the game is up this reads every mod one time, one after the other with a pause in between,
+	 * and the first time you open the hub is as quick as the others. The result is thrown away: the hub
+	 * always reads the mods again, to show what's true right then. Call every tick.
+	 */
+	public static void warmUp() {
+		if (toWarm != null && !toWarm.hasNext() || ++warmTicks % 5 != 0) return;
+		if (toWarm == null) {
+			toWarm = FabricLoader.getInstance().getAllMods().stream().filter(Hub::isSkyblockMod).toList().iterator();
+			return;
+		}
+		long start = System.nanoTime();
+		warmed.add(load(toWarm.next(), null));
+		warmLongest = Math.max(warmLongest, (System.nanoTime() - start) / 1_000_000);
+		if (toWarm.hasNext()) return;
+		LOG.info("[One For All] read {} mods ahead of time, {} ms at most for one", warmed.size(), warmLongest);
+		// Sorting only looks at what was just read, so it doesn't have to hold up the game
+		List<ModEntry> read = List.copyOf(warmed);
+		warmed.clear();
+		Thread thread = new Thread(() -> {
+			try {
+				Library.sort(read);
+			} catch (Throwable t) {
+				LOG.warn("[One For All] couldn't sort the settings ahead of time", t);
+			}
+		}, "One For All warm-up");
+		thread.setDaemon(true);
+		thread.start();
+	}
+
+	/** Re-reads every mod. Runs each time the hub opens, so it has to stay quick. */
 	public static void refresh(Screen host) {
 		long start = System.nanoTime();
+		// Opened before the warm-up was done: no use in going on with it
+		toWarm = Collections.emptyIterator();
+		warmed.clear();
 		List<ModEntry> found = new ArrayList<>();
 		for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
 			if (!isSkyblockMod(mod)) continue;

@@ -113,7 +113,8 @@ public final class Setting {
 	/** Strips Minecraft colour codes, which some mods put in names and descriptions. */
 	public static String clean(String text) {
 		if (text == null) return "";
-		return text.replaceAll("§.", "").trim();
+		// Nearly none have a colour code, and looking for one is much quicker than a regex
+		return (text.indexOf('§') < 0 ? text : text.replaceAll("§.", "")).trim();
 	}
 
 	public static Setting toggle(ModEntry mod, String name, String description, String path,

@@ -50,6 +50,7 @@ public final class SettingsHubClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			HubScreen.tick(client);
+			if (client.isGameLoadFinished() && client.gui.overlay() == null) Hub.warmUp();
 			if (pendingQuery != null) {
 				String query = pendingQuery;
 				pendingQuery = null;

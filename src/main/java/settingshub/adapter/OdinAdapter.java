@@ -45,7 +45,14 @@ public final class OdinAdapter implements Adapter {
 		}
 		if (entry.settings.isEmpty()) throw new Reflect.Missing("Odin has no modules loaded");
 
-		entry.setSaver(() -> Reflect.call(manager, "saveConfigurations"));
+		entry.setSaver(() -> {
+			if (Reflect.hasMethod(manager, "saveConfigurations", 0)) {
+				Reflect.call(manager, "saveConfigurations");
+				return;
+			}
+			// Since 0.4 every config saves itself
+			for (Object config : (Collection<?>) Reflect.call(manager, "getConfigs")) Reflect.call(config, "save");
+		});
 		entry.setOpener((parent, query) -> {
 			Object gui = Reflect.getStatic(Reflect.requireClass(PKG + "clickgui.ClickGUI"), "INSTANCE");
 			// Odin's search box filters its panels down to matching modules

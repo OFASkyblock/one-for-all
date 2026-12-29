@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Which settings a mod's update added. For every mod it keeps the version and the names of all
@@ -31,6 +32,8 @@ public final class News {
 		final Set<String> known = new TreeSet<>();
 		final Set<String> fresh = new LinkedHashSet<>();
 	}
+
+	private static final Pattern SPACES = Pattern.compile("\\s+");
 
 	private static Path dir;
 	private static final Map<String, Seen> mods = new HashMap<>();
@@ -117,7 +120,7 @@ public final class News {
 	 */
 	private static String key(Setting s) {
 		List<String> in = s.group.isEmpty() ? s.category : s.group;
-		return ((in.isEmpty() ? "" : in.get(in.size() - 1)) + "|" + s.name).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+		return SPACES.matcher((in.isEmpty() ? "" : in.get(in.size() - 1)) + "|" + s.name).replaceAll(" ").toLowerCase(Locale.ROOT);
 	}
 
 	/** "9.1.0+mc26.2" as "9.1.0". */

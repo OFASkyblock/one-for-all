@@ -63,9 +63,11 @@ public final class Featurizer {
 
 		void markRepeated() {
 			List<Node> groups = new ArrayList<>(children.values());
+			List<Set<String>> names = new ArrayList<>();
+			if (groups.size() > 1) for (Node group : groups) names.add(group.names());
 			for (int i = 0; i < groups.size(); i++) {
 				for (int j = i + 1; j < groups.size(); j++) {
-					if (!alike(groups.get(i), groups.get(j))) continue;
+					if (!alike(names.get(i), names.get(j))) continue;
 					groups.get(i).repeated = true;
 					groups.get(j).repeated = true;
 				}
@@ -73,8 +75,8 @@ public final class Featurizer {
 			for (Node child : groups) child.markRepeated();
 		}
 
-		private static boolean alike(Node a, Node b) {
-			Set<String> left = a.names(), right = b.names(), both = new LinkedHashSet<>(left);
+		private static boolean alike(Set<String> left, Set<String> right) {
+			Set<String> both = new LinkedHashSet<>(left);
 			both.retainAll(right);
 			return both.size() >= 2 && both.size() * 2 >= Math.max(left.size(), right.size());
 		}

@@ -6,6 +6,16 @@ public final class Main {
   static Setting find(ModEntry e, String name){ for (Setting s : e.settings) if (s.name.equals(name)) return s; throw new AssertionError("no setting " + name + " in " + names(e)); }
   static List<String> names(ModEntry e){ List<String> l = new ArrayList<>(); for (Setting s : e.settings) l.add(s.kind + ":" + s.name + "@" + s.path); return l; }
   public static void main(String[] a) throws Exception {
+    // Words.tokens doesn't use a regex because that's slow, but has to split the same way
+    boolean same = true;
+    for (String t : List.of("Solve Ice-Fill Puzzles!", "", "  ", "F7/M7", "§aGreen §lBold", "Bodies, bosses & buses", "É accents ñ ok", "a--b__c", "x")) {
+      List<String> want = new ArrayList<>(); for (String w : t.toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) if (!w.isEmpty()) want.add(Words.stem(w));
+      same &= want.equals(Words.tokens(t));
+    }
+    check(same && Words.tokens(null).isEmpty(), "words are split the same as with a regex");
+    var place = Topics.classify("x", List.of("Mining", "HotM"), List.of(), "Powder Tracker", "Tracks powder, powder and powder");
+    check(place.topic() == Topics.MINING && place.sub().name.equals("HotM & Powder"), "sorted into " + place);
+    check(place == Topics.classify("x", List.of("Mining", "HotM"), List.of(), "Powder Tracker", "Tracks powder, powder and powder"), "and only worked out once");
     // ResourcefulConfig
     System.out.println("ResourcefulConfig (Feesh-like):");
     fakerc.Impl.setup();
