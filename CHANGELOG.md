@@ -2,23 +2,21 @@
 
 ## 1.5.3
 
+**The menu opens much faster.** It used to freeze the game for about a second each time, and longer the first time. Sorting your settings is a lot quicker now, and your mods are read once when the game has started.
+
 **The Mining Tracker's settings are in dropdowns.** It used to be one long list. Now there's Display, Ores, Powder, Blocks and Gemstones, and you open the one you need.
 
 - Each item has its switch and its goal on the same row, so nothing is listed twice.
 - The title shows how many items in it are switched on.
 - Searching for an item opens the right dropdown for you.
 
-## 1.5.2
+**Lighter to run.** The menu and the Mining Tracker box do much less work every frame, so they take less away from your FPS. The Share window opens faster too.
 
-**A lot of small fixes, and it's lighter to run.**
-
-**Faster**
-
-- The menu and the Mining Tracker box do much less work every frame, so they take less away from your FPS.
-- The Share window opens faster.
+**Copy and paste in text boxes** with Ctrl+C and Ctrl+V.
 
 **Fixed**
 
+- On 26.3, changes to Odin's settings weren't saved by the menu, because Odin 0.4 saves in a different way.
 - Clicking a text setting that's longer than 256 characters and leaving it again cut the rest off.
 - The Mining Tracker missed items for a few seconds whenever somebody wrote "stash" in chat.
 - If the game crashed while the mod was saving, the broken file could stop the game from starting next time, or lose your goals.
@@ -27,17 +25,6 @@
 - Small changes to some sliders couldn't be undone.
 - A backup failed completely if just one file couldn't be read.
 - "Couldn't save" stayed on screen after the save had worked.
-
-**New:** paste into text boxes with Ctrl+V, and copy with Ctrl+C.
-
-## 1.5.1
-
-**The menu opens much faster.** It used to freeze the game for about a second each time, and longer the first time. Most of that was the mod sorting every setting into its category again from the start.
-
-- Sorting is a lot quicker, and it remembers where everything went.
-- Your mods are read once when the game has started, so the first time you open the menu is quick too.
-
-**Fixed:** on 26.3, changes to Odin's settings weren't saved by the menu, because Odin 0.4 saves in a different way.
 
 ## 1.5.0
 
