@@ -95,6 +95,21 @@ public final class Setting {
 		this.category = clean(Arrays.asList(this.path.split(" > ")));
 	}
 
+	/** The dropdown it's in on its feature's island, null when it's always in view. */
+	public String fold;
+	/** Another setting that shares this one's row, like an item's goal next to its switch. */
+	public Setting beside;
+	/** Whether it's on another setting's row and doesn't get its own. */
+	public boolean sharesRow;
+	/** What an empty text box says. */
+	public String whenEmpty = "";
+
+	/** Puts it in a dropdown. Only for how it's shown: what it's saved, shared and searched by stays the same. */
+	public Setting in(String fold) {
+		this.fold = fold;
+		return this;
+	}
+
 	/** Says which part of the path is menu structure and which is a feature's group of options. */
 	public Setting place(List<String> category, List<String> group) {
 		this.category = clean(category);

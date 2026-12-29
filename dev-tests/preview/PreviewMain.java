@@ -129,6 +129,18 @@ public final class PreviewMain {
 		shot(jar, view, w, h, -50, -50, new File(outDir, "4-two-islands.png"));
 		view.closeIslands();
 
+		view.select(Topics.MINING, null);
+		view.open(find(lib, "Mining Tracker"));
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-tracker-closed.png"));
+		settingshub.tracker.TrackerConfig.INSTANCE.goals.set(settingshub.tracker.MiningTracker.Resource.MITHRIL, 1_500_000);
+		settingshub.tracker.TrackerConfig.INSTANCE.goals.set(settingshub.tracker.MiningTracker.Resource.GEMSTONE_POWDER, 25_000_000);
+		settingshub.tracker.TrackerConfig.INSTANCE.hidden.add(settingshub.tracker.MiningTracker.Resource.COAL);
+		view.unfold("Ores");
+		shot(jar, view, w, h, 480, 200, new File(outDir, "check-tracker-ores.png"));
+		view.unfold("Powder");
+		shot(jar, view, w, h, -50, -50, new File(outDir, "check-tracker-gems.png"));
+		view.closeIslands();
+
 		view.setSearch("waypoint");
 		shot(jar, view, w, h, -50, -50, new File(outDir, "5-search.png"));
 		for (String q : new String[] {"lobby", "rat", "coins"}) {

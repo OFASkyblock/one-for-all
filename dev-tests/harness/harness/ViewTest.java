@@ -140,6 +140,61 @@ public final class ViewTest {
 		return Library.build(List.of(a, b));
 	}
 
+	/** The Mining Tracker's items, in dropdowns. */
+	private static void dropdowns() {
+		Library before = lib;
+		settingshub.tracker.TrackerConfig c = settingshub.tracker.TrackerConfig.INSTANCE;
+		var iron = settingshub.tracker.MiningTracker.Resource.IRON;
+		c.hidden.clear();
+		c.goals.clear(iron);
+		lib = Library.build(List.of(settingshub.tracker.OwnSettings.entry("oneforall")));
+		view.closeIslands();
+		view.select(Topics.MINING, null);
+		view.open(feature("Mining Tracker"));
+		draw();
+		for (String s : new String[] {"Display", "Ores", "Blocks", "Gemstones", "Powder", "Reset counts"}) check(s + " is in view without scrolling", shows(s));
+		check("the items are tucked away", !shows("Iron") && !shows("Ruby") && !shows("Show time"));
+		click("Ores");
+		check("a dropdown opens", shows("Mithril") && shows("Iron") && shows("Goal") && !shows("Ruby"));
+		check("an item isn't listed twice", screen.labels.stream().filter(l -> l.text.startsWith("Iron")).count() == 1 && !shows("Iron goal"));
+		Label row = label("Iron");
+		int goalX = screen.labels.stream().filter(l -> l.text.equals("Goal") && Math.abs(l.y - row.y) < 3).findFirst().map(l -> l.x).orElse(row.x);
+		view.mouseClicked(goalX + 4, row.y + 3, 0);
+		for (char k : "100k".toCharArray()) view.charTyped(k);
+		view.keyPressed(257, false);
+		draw();
+		check("its goal is set on the same row", c.goals.target(iron) == 100_000 && shows("100,000"));
+		Label sw = label("Iron");
+		int right = sw.x - 7 + 208 - 8;
+		view.mouseClicked(right - 5, sw.y + 3, 0);
+		view.mouseReleased(right - 5, sw.y + 3, 0);
+		draw();
+		check("its switch hides it", c.hidden.equals(java.util.Set.of(iron)));
+		view.mouseScrolled(sw.x, sw.y, 50);
+		draw();
+		check("the title counts them", shows("14 of 15"));
+		click("Ores");
+		check("and closes again", !shows("Iron") && shows("Powder"));
+		click("Powder");
+		check("the last one opens into view", shows("Glacite Powder"));
+		view.closeIslands();
+		view.open(feature("Mining Tracker"));
+		draw();
+		check("what was open stays open", shows("Mithril Powder") && !shows("Iron"));
+		view.closeIslands();
+		view.setSearch("jasper goal");
+		draw();
+		view.open(feature("Mining Tracker"));
+		draw();
+		check("search opens the right dropdown at the item", shows("Jasper"));
+		view.setSearch("");
+		c.hidden.clear();
+		c.goals.clear(iron);
+		view.closeIslands();
+		lib = before;
+		draw();
+	}
+
 	/** The Home page, the key picker, sharing, and hover boxes. */
 	private static void home() {
 		view.closeIslands();
@@ -456,6 +511,7 @@ public final class ViewTest {
 		check("islands follow a resize", label("Highlight Chests").x > label("More").x);
 		w = 640;
 		h = 360;
+		dropdowns();
 		home();
 		System.out.println(failures == 0 ? "ALL VIEW TESTS PASSED" : failures + " FAILED");
 		if (failures > 0) System.exit(1);

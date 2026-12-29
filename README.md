@@ -95,7 +95,7 @@ Set a goal like "100k Mithril" and the tracker shows a progress bar, how much is
 
 ![The Mining Tracker with two goals](preview/7-mining-goals.png)
 
-- Set them in the menu (Mining > Mining Tracker > Goals) or with a command: `/ofa goal mithril 100k`. Amounts like `25000`, `25,000`, `100k`, `1.5m` all work.
+- Set them in the menu (Mining > Mining Tracker, in the Goal box next to each item) or with a command: `/ofa goal mithril 100k`. Amounts like `25000`, `25,000`, `100k`, `1.5m` all work.
 - A goal counts what you mine **from when you set it**. One For All can't see what's already in your sacks, so it can't do "have 100k", only "mine 100k more".
 - Progress is saved, so it carries on after a restart or a tracker reset.
 - Changing a goal's amount keeps the progress. Clearing it throws the progress away.

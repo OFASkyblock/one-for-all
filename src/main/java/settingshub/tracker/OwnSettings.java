@@ -1,6 +1,8 @@
 package settingshub.tracker;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import settingshub.core.ModEntry;
 import settingshub.core.Options;
 import settingshub.core.Setting;
@@ -27,31 +29,34 @@ public final class OwnSettings {
 				path, () -> c.enabled, v -> c.enabled = v);
 		on.primary = true;
 		entry.settings.add(on.place(where, group));
+		entry.settings.add(Setting.action(entry, "Reset counts", "Starts the counts and the timer from zero.",
+				path, "Reset", MiningTracker.INSTANCE::reset).place(where, group));
 		entry.settings.add(Setting.toggle(entry, "Only in mining areas",
 				"Shows the box in the Dwarven Mines, Crystal Hollows, Mineshafts, Golemforge and Deep Caverns, or anywhere else you've mined in the last 10 minutes.",
-				path, () -> c.onlyInMiningAreas, v -> c.onlyInMiningAreas = v).place(where, group));
+				path, () -> c.onlyInMiningAreas, v -> c.onlyInMiningAreas = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.toggle(entry, "Show per hour", "How much of each you get per hour of mining.",
-				path, () -> c.showPerHour, v -> c.showPerHour = v).place(where, group));
+				path, () -> c.showPerHour, v -> c.showPerHour = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.toggle(entry, "Show time", "Time spent mining. It pauses after a minute without anything coming in.",
-				path, () -> c.showTime, v -> c.showTime = v).place(where, group));
+				path, () -> c.showTime, v -> c.showTime = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.toggle(entry, "Show coins",
 				"What each thing you mine makes per hour in gold, and a line with all of it together. That's for selling it on the Bazaar right away, before tax, "
 						+ "as whichever form pays best (Rough, Fine, enchanted...), or to an NPC if that pays more. Prices come from Hypixel and are refreshed every 10 minutes while the box is showing.",
-				path, () -> c.showCoins, v -> c.showCoins = v).place(where, group));
+				path, () -> c.showCoins, v -> c.showCoins = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.slider(entry, "Position across", "0 is the left edge of the screen, 100 the right.",
-				path, 0, 100, 1, true, () -> c.x, v -> c.x = v).place(where, group));
+				path, 0, 100, 1, true, () -> c.x, v -> c.x = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.slider(entry, "Position down", "0 is the top of the screen, 100 the bottom.",
-				path, 0, 100, 1, true, () -> c.y, v -> c.y = v).place(where, group));
+				path, 0, 100, 1, true, () -> c.y, v -> c.y = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.slider(entry, "Size", "How big the box is drawn.",
-				path, 0.5, 2, 0.1, false, () -> c.scale, v -> c.scale = v).place(where, group));
-		entry.settings.add(Setting.action(entry, "Reset counts", "Starts the counts and the timer from zero.",
-				path, "Reset", MiningTracker.INSTANCE::reset).place(where, group));
+				path, 0.5, 2, 0.1, false, () -> c.scale, v -> c.scale = v).place(where, group).in(DISPLAY));
+		Map<MiningTracker.Resource, Setting> switches = new EnumMap<>(MiningTracker.Resource.class);
 		for (MiningTracker.Resource r : MiningTracker.Resource.values()) {
-			entry.settings.add(Setting.toggle(entry, r.label, "Show " + r.label + " in the box once you've mined some. It always shows while it has a goal.",
+			Setting show = Setting.toggle(entry, r.label, "Show " + r.label + " in the box once you've mined some. It always shows while it has a goal.",
 					path, () -> !c.hidden.contains(r), v -> {
 						if (v) c.hidden.remove(r);
 						else c.hidden.add(r);
-					}).place(where, r.gemstone ? shownGems : r.block ? shownBlocks : shown));
+					}).place(where, r.gemstone ? shownGems : r.block ? shownBlocks : shown).in(kind(r));
+			entry.settings.add(show);
+			switches.put(r, show);
 		}
 		List<String> goals = List.of("Mining Tracker", "Goals");
 		List<String> blockGoals = List.of("Mining Tracker", "Block goals");
@@ -66,8 +71,11 @@ public final class OwnSettings {
 						if (amount < 0) return false;
 						c.goals.set(r, amount);
 						return true;
-					}).place(where, r.gemstone ? gemGoals : r.block ? blockGoals : goals);
+					}).place(where, r.gemstone ? gemGoals : r.block ? blockGoals : goals).in(kind(r));
 			goal.personal = true;
+			goal.whenEmpty = "Goal";
+			goal.sharesRow = true;
+			switches.get(r).beside = goal;
 			entry.settings.add(goal);
 		}
 		slayer(entry);
@@ -78,6 +86,13 @@ public final class OwnSettings {
 			Options.save();
 		});
 		return entry;
+	}
+
+	private static final String DISPLAY = "Display";
+
+	/** The dropdown an item is in. */
+	private static String kind(MiningTracker.Resource r) {
+		return r.powder ? "Powder" : r.gemstone ? "Gemstones" : r.block ? "Blocks" : "Ores";
 	}
 
 	private static void slayer(ModEntry entry) {

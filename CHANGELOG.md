@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.3
+
+**The Mining Tracker's settings are in dropdowns.** It used to be one long list. Now there's Display, Ores, Powder, Blocks and Gemstones, and you open the one you need.
+
+- Each item has its switch and its goal on the same row, so nothing is listed twice.
+- The title shows how many items in it are switched on.
+- Searching for an item opens the right dropdown for you.
+
 ## 1.5.2
 
 **A lot of small fixes, and it's lighter to run.**

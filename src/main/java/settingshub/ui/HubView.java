@@ -3,9 +3,11 @@ package settingshub.ui;
 import static settingshub.ui.Pixels.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import settingshub.core.Backups;
@@ -170,6 +172,8 @@ public final class HubView {
 		}
 
 		boolean placed;
+		/** A dropdown that was just opened, to bring its settings into view. */
+		String unfolded;
 
 		boolean contains(double px, double py) {
 			return px >= x && px < x + ISLAND_W && py >= y && py < y + h;
@@ -1066,9 +1070,23 @@ public final class HubView {
 	// Islands
 	// ==========================================================================================
 
-	private enum RowKind { HEADING, OPTION, OPEN_IN_MOD }
+	private enum RowKind { HEADING, FOLD, OPTION, OPEN_IN_MOD }
 
 	private record Row(RowKind kind, String text, Setting setting, Impl impl, List<String> lines, int h) {}
+
+	/** The dropdowns that are open. They stay that way until the game closes. */
+	private static final Set<String> unfolded = new HashSet<>();
+
+	private static String foldKey(Impl impl, String fold) {
+		return Prefs.key(impl) + "|" + fold;
+	}
+
+	/** Opens a dropdown in the front island. */
+	public void unfold(String fold) {
+		Island island = islands.get(islands.size() - 1);
+		for (Impl impl : island.feature.impls) unfolded.add(foldKey(impl, fold));
+		island.unfolded = fold;
+	}
 
 	/** What an island lists: the running mod's options, or every mod's while none is picked. */
 	private List<Row> rows(Draw d, Feature f) {
@@ -1077,8 +1095,15 @@ public final class HubView {
 		for (Impl impl : shown) {
 			if (shown.size() > 1 && !impl.options.isEmpty()) rows.add(heading(impl.mod.name, impl));
 			if (impl.single != null) rows.add(option(d, impl.single, impl));
-			String section = null;
+			String section = null, fold = null;
 			for (Setting s : impl.options) {
+				if (s.sharesRow) continue;
+				if (s.fold != null) {
+					if (!s.fold.equals(fold)) rows.add(new Row(RowKind.FOLD, s.fold, null, impl, List.of(), 22));
+					fold = s.fold;
+					if (unfolded.contains(foldKey(impl, fold))) rows.add(option(d, s, impl));
+					continue;
+				}
 				String in = impl.sections.get(s);
 				if (in != null && !in.equals(section)) rows.add(heading(in, impl));
 				section = in;
@@ -1095,8 +1120,11 @@ public final class HubView {
 		return new Row(RowKind.HEADING, text, null, impl, List.of(), 18);
 	}
 
+	/** The room for a second setting on the same row. */
+	private static final int BESIDE_W = 66;
+
 	private Row option(Draw d, Setting s, Impl impl) {
-		int room = ISLAND_W - 7 - 8 - 6 - controlWidth(d, s, 88);
+		int room = ISLAND_W - 7 - 8 - 6 - controlWidth(d, s, 88) - (s.beside == null ? 0 : BESIDE_W + 6);
 		List<String> lines = lines(d, s.name, room, 2);
 		return new Row(RowKind.OPTION, s.name, s, impl, lines, lines.size() > 1 ? 28 : 20);
 	}
@@ -1123,6 +1151,10 @@ public final class HubView {
 		List<String> hintLines = lines(d, hint.replace('\n', ' '), ISLAND_W - 16, 2);
 		int hintH = hint.isEmpty() ? 0 : 30;
 
+		// Search can lead to a setting in a dropdown that's closed
+		if (island.goTo != null && island.goTo.fold != null) {
+			for (Impl impl : f.impls) if (impl.options.contains(island.goTo)) unfolded.add(foldKey(impl, island.goTo.fold));
+		}
 		List<Row> rows = rows(d, f);
 		int content = 4;
 		for (Row row : rows) content += row.h;
@@ -1130,6 +1162,8 @@ public final class HubView {
 		int viewH = Math.min(content, Math.max(24, Math.min(compact ? 160 : 172, room)));
 		island.h = ISLAND_HEAD + askH + viewH + hintH;
 		if (!island.placed) place(island, rocks);
+		// It just got taller: up a bit when it would run off the screen
+		if (island.unfolded != null) island.y = Math.min(island.y, sh - island.h - 6);
 		island.x = (int) clamp(island.x, 0, Math.max(0, sw - ISLAND_W));
 		island.y = (int) clamp(island.y, 10, Math.max(10, sh - ISLAND_HEAD));
 		island.drop = island.drop < 0.6f ? 0 : island.drop * 0.72f;
@@ -1205,10 +1239,21 @@ public final class HubView {
 		if (island.goTo != null) {
 			int at = 4;
 			for (Row row : rows) {
-				if (row.setting == island.goTo) island.scroll = at - Math.max(0, (viewH - row.h) / 2.0);
+				if (row.setting != null && (row.setting == island.goTo || row.setting.beside == island.goTo)) island.scroll = at - Math.max(0, (viewH - row.h) / 2.0);
 				at += row.h;
 			}
 			island.goTo = null;
+		}
+		if (island.unfolded != null) {
+			int at = 0, from = -1, to = 0;
+			for (Row row : rows) {
+				if (row.kind == RowKind.FOLD) from = row.text.equals(island.unfolded) ? at : from;
+				at += row.h;
+				if (row.kind == RowKind.FOLD ? row.text.equals(island.unfolded) : row.setting != null && island.unfolded.equals(row.setting.fold)) to = at;
+			}
+			// All of it if that fits, else from its title on
+			if (from >= 0) island.scroll = Math.max(island.scroll, Math.min(from, to + 4 - viewH));
+			island.unfolded = null;
 		}
 		island.scroll = clamp(island.scroll, 0, Math.max(0, content - viewH));
 		boolean scrolls = content > viewH;
@@ -1240,6 +1285,7 @@ public final class HubView {
 		int right = x + w - 8, mid = y + row.h / 2;
 		switch (row.kind) {
 			case HEADING -> d.text(fit(d, row.text, w - 16), x + 7, y + 7, t.light(), false, false);
+			case FOLD -> fold(d, island, row, x, y, w, t);
 			case OPEN_IN_MOD -> {
 				boolean hover = over(x, y, x + w, y + row.h);
 				if (hover) d.fill(x, y, x + w, y + row.h, 0xFF2B2B38);
@@ -1252,18 +1298,56 @@ public final class HubView {
 				Setting s = row.setting;
 				if (over(x, y, x + w, y + row.h)) {
 					d.fill(x, y, x + w, y + row.h, 0xFF2B2B38);
-					island.hot = s;
+					island.hot = s.beside != null && over(right - SWITCH_W - 6 - BESIDE_W, y, right - SWITCH_W - 6, y + row.h) ? s.beside : s;
 				}
-				if (News.isNew(s)) d.fill(x + 1, y + 3, x + 4, y + row.h - 3, Theme.NEWS.mid());
+				if (News.isNew(s) || s.beside != null && News.isNew(s.beside)) d.fill(x + 1, y + 3, x + 4, y + row.h - 3, Theme.NEWS.mid());
 				int ty = mid - 4 - (row.lines.size() - 1) * 5;
 				for (String line : row.lines) {
 					d.text(line, x + 7, ty, s.readOnly ? FAINT : TEXT, false, false);
 					markFound(d, line, x + 7, ty, false);
 					ty += 10;
 				}
-				control(d, s, right, mid, 88, t);
+				int left = control(d, s, right, mid, 88, t);
+				if (s.beside != null) control(d, s.beside, left - 6, mid, BESIDE_W, t);
 			}
 		}
+	}
+
+	/** A dropdown's title. Clicking it shows or hides what's in it. */
+	private void fold(Draw d, Island island, Row row, int x, int y, int w, Theme t) {
+		String key = foldKey(row.impl, row.text);
+		boolean open = unfolded.contains(key), hover = over(x, y, x + w, y + row.h), fresh = false, switches = true;
+		int on = 0, all = 0;
+		for (Setting s : row.impl.options) {
+			if (!row.text.equals(s.fold)) continue;
+			fresh |= News.isNew(s);
+			if (s.sharesRow) continue;
+			all++;
+			if (s.kind != Setting.Kind.TOGGLE) switches = false;
+			else if (s.getBoolean()) on++;
+		}
+		if (hover) island.hot = null;
+		block(d, x + 4, y + 2, w - 10, row.h - 4, hover ? 0xFF484856 : 0xFF33333F);
+		if (fresh) d.fill(x + 5, y + 5, x + 8, y + row.h - 5, Theme.NEWS.mid());
+		// A small arrow: right when it's closed, down when it's open
+		int ax = x + 12, ay = y + row.h / 2;
+		for (int i = 0; i < 4; i++) {
+			if (open) d.fill(ax - 1 + i, ay - 2 + i, ax + 6 - i, ay - 1 + i, t.light());
+			else d.fill(ax + i, ay - 4 + i, ax + i + 1, ay + 3 - i, t.light());
+		}
+		// How many are on says something for a list of switches, not for a mix of settings
+		String count = switches ? on + " of " + all : "";
+		int cw = d.width(count, false);
+		d.text(fit(d, row.text, w - 46 - cw), x + 24, y + 7, 0xFFFFFFFF, false, false);
+		d.text(count, x + w - 13 - cw, y + 7, on < all ? t.light() : DIM, false, false);
+		hit(x + 4, y + 2, x + w - 6, y + row.h - 2, c -> {
+			if (open) {
+				unfolded.remove(key);
+				return;
+			}
+			unfolded.add(key);
+			island.unfolded = row.text;
+		}, null);
 	}
 
 	/** The rock hanging under an island: deepest in the middle, in steps, with dirt on top. */
@@ -1389,8 +1473,9 @@ public final class HubView {
 				boolean edit = editing == s, hover = !locked && over(x, y, right, y + 14);
 				outline(d, x, y, w, 14, edit ? t.mid() : hover ? 0xFF5D5A6B : BLACK);
 				d.fill(x + 1, y + 1, right - 1, y + 13, 0xFF0C0C12);
-				String value = edit ? tail(d, editField.text(), w - 10) : fit(d, s.display(), w - 8);
-				d.text(value, x + 4, y + 3, locked ? FAINT : edit ? 0xFFFFFFFF : TEXT, false, false);
+				boolean empty = !edit && s.display().isEmpty();
+				String value = edit ? tail(d, editField.text(), w - 10) : fit(d, empty ? s.whenEmpty : s.display(), w - 8);
+				d.text(value, x + 4, y + 3, locked || empty ? FAINT : edit ? 0xFFFFFFFF : TEXT, false, false);
 				if (edit && caretOn()) {
 					int caret = x + 4 + d.width(value, false) + 1;
 					d.fill(caret, y + 2, caret + 1, y + 12, 0xFFFFFFFF);
