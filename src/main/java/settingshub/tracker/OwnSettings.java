@@ -32,7 +32,8 @@ public final class OwnSettings {
 		entry.settings.add(Setting.action(entry, "Reset counts", "Starts the counts and the timer from zero.",
 				path, "Reset", MiningTracker.INSTANCE::reset).place(where, group));
 		entry.settings.add(Setting.toggle(entry, "Only in mining areas",
-				"Shows the box in the Dwarven Mines, Crystal Hollows, Mineshafts, Golemforge and Deep Caverns, or anywhere else you've mined in the last 10 minutes.",
+				"Only shows the box on the mining islands and at mining spots like the Red Sand areas of the Crimson Isle, the Hub's Coal Mine or the Gravel Mines. "
+						+ "Anywhere else it comes up while you're mining something on the list, and goes 2 minutes after you stop. Drops from mobs there don't count.",
 				path, () -> c.onlyInMiningAreas, v -> c.onlyInMiningAreas = v).place(where, group).in(DISPLAY));
 		entry.settings.add(Setting.toggle(entry, "Show per hour", "How much of each you get per hour of mining.",
 				path, () -> c.showPerHour, v -> c.showPerHour = v).place(where, group).in(DISPLAY));

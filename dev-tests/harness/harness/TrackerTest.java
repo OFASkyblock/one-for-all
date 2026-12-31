@@ -15,6 +15,7 @@ import settingshub.tracker.MiningTracker;
 import settingshub.tracker.MiningTracker.PowderSource;
 import settingshub.tracker.MiningTracker.Resource;
 import settingshub.tracker.OwnSettings;
+import settingshub.tracker.Places;
 import settingshub.tracker.TrackerConfig;
 import settingshub.tracker.TrackerHud;
 
@@ -182,11 +183,57 @@ public final class TrackerTest {
 		System.out.println("Where the box shows:");
 		t = new MiningTrackerAccess().make();
 		t.onSackAdded("Added items:\n  +5 Glowstone Dust (Nether Sack)", t0);
-		check(!t.minedHere(t0 + 1_000), "drops without breaking a block don't bring up the box");
-		t.onDig(t0 + 2_000);
-		check(t.minedHere(t0 + 3_000) && !t.minedHere(t0 + 700_000), "breaking blocks does, for ten minutes");
-		t.resetBaselines(t0 + 4_000);
-		check(!t.minedHere(t0 + 5_000), "and not after you leave");
+		check(t.visible(t0 + 100_000), "when nothing says where you are, it shows after getting something");
+		t.reset();
+		t.onlyMining(true);
+		t.resetBaselines(t0);
+		check(!t.visible(t0 + 5_000), "not right after a warp");
+
+		// Golden ghouls in the Crypts, hitting the walls now and then
+		t.onPlace(Places.kind("Hub", java.util.Set.of(Places.zone(" \u23e3 Crypts"))), t0 + 6_000);
+		t.onDig("stone_bricks", t0 + 7_000);
+		t.onDig("cobblestone", t0 + 7_000);
+		t.onInventory(Map.of("GOLD_INGOT", 1), false, false, t0 + 7_000);
+		t.onInventory(Map.of("GOLD_INGOT", 1), false, false, t0 + 60_000);
+		t.onInventory(Map.of("GOLD_INGOT", 9), false, false, t0 + 61_000);
+		t.onSackAdded("Added items:\n  +30 Gold Ingot (Mining Sack)", t0 + 62_000);
+		check(!t.visible(t0 + 63_000) && t.total(Resource.GOLD) == 0, "gold from ghouls in the Crypts doesn't show the box or count: " + t.total(Resource.GOLD));
+		t.onlyMining(false);
+		t.onSackAdded("Added items:\n  +30 Gold Ingot (Mining Sack)", t0 + 64_000);
+		check(t.visible(t0 + 65_000) && t.total(Resource.GOLD) == 30, "with the setting off it does both");
+		t.onlyMining(true);
+		check(!t.visible(t0 + 66_000), "and hides again when it's back on");
+
+		// Red Sand on the Crimson Isle: shows on arrival
+		t.resetBaselines(t0 + 100_000);
+		t.onPlace(Places.kind("Crimson Isle", java.util.Set.of("crimson fields")), t0 + 101_000);
+		check(!t.visible(t0 + 101_000), "not all over the Crimson Isle");
+		t.onPlace(Places.kind("Crimson Isle", java.util.Set.of(Places.zone("\u23e3 Burning \ud83c\udf6dDesert"))), t0 + 102_000);
+		check(t.visible(t0 + 102_000), "in the Burning Desert before mining anything");
+		t.onSackAdded("Added items:\n  +64 Red Sand (Mining Sack)", t0 + 130_000);
+		t.onPlace(Places.kind("Crimson Isle", java.util.Set.of("crimson fields")), t0 + 131_000);
+		t.onSackAdded("Added items:\n  +10 Red Sand (Mining Sack)", t0 + 160_000);
+		check(!t.visible(t0 + 160_000) && t.total(Resource.RED_SAND) == 74, "hidden after leaving, but what was still on its way counts: " + t.total(Resource.RED_SAND));
+
+		// End Stone in The End: mostly for fighting, so only once you mine
+		t.resetBaselines(t0 + 200_000);
+		t.onPlace(Places.kind("The End", java.util.Set.of("dragons nest")), t0 + 201_000);
+		t.onDig("end_stone", t0 + 210_000);
+		check(!t.visible(t0 + 210_000), "hitting a block isn't mining yet");
+		t.onSackAdded("Added items:\n  +64 End Stone (Mining Sack)\n  +5 Obsidian (Mining Sack)", t0 + 230_000);
+		check(t.visible(t0 + 231_000) && t.total(Resource.END_STONE) == 64 && t.total(Resource.OBSIDIAN) == 0, "getting what you broke is");
+		check(!t.visible(t0 + 331_000), "and it goes when you've stopped");
+		t.resetBaselines(t0 + 232_000);
+		check(!t.minedHere(t0 + 233_000), "or left");
+
+		System.out.println("Places:");
+		check(Places.kind("Dwarven Mines", java.util.Set.of()) == Places.Kind.MINING && Places.kind("Golemforge", java.util.Set.of("library")) == Places.Kind.MINING, "mining islands");
+		for (String z : new String[] {"Coal Mine"}) check(Places.kind("Hub", java.util.Set.of(Places.zone("\u23e3 " + z))) == Places.Kind.MINING, z);
+		for (String z : new String[] {"Barbarian Outpost", "Dragontail", "The Bastion", "Mystic Marsh", "Mage Outpost", "Scarleton"}) check(Places.kind("Crimson Isle", java.util.Set.of(Places.zone(" \uE000 " + z))) == Places.Kind.MINING, z + ", with a new symbol");
+		check(Places.kind("The Rift", java.util.Set.of("the bastion")) == Places.Kind.OTHER, "the Rift's Bastion isn't the Crimson Isle's");
+		check(Places.kind(null, java.util.Set.of("ironman", Places.zone("\u23e3 Khazad-d\u00fbm"))) == Places.Kind.MINING, "without the tab list, by the scoreboard alone");
+		check(Places.kind(null, java.util.Set.of("graveyard")) == Places.Kind.OTHER && Places.kind(null, java.util.Set.of()) == Places.Kind.UNKNOWN, "the Graveyard isn't, and nothing is unknown");
+		check(Places.zone("Coal Mine") == null && Places.zone("\u1805 Mithril: 1,234") == null && Places.zone("Purse: 1") == null && Places.zone("") == null, "other scoreboard lines aren't places");
 
 		System.out.println("Pristine:");
 		t = new MiningTrackerAccess().make();

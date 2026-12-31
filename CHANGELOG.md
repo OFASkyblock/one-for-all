@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.4
+
+**Fixed: the Mining Tracker showed up while fighting mobs,** like golden ghouls in the Crypts, even with "Only in mining areas" on. It goes by where you really are now.
+
+- It shows on the mining islands and at mining spots elsewhere: the Red Sand and Mycelium areas of the Crimson Isle, the Hub's Coal Mine, the Gravel Mines and the Glacial Cave.
+- Anywhere else, like The End or your island, it comes up while you're mining something on the list and goes 2 minutes after you stop.
+- Drops from mobs outside those places, like gold from ghouls, don't count towards your totals and goals anymore. Switch "Only in mining areas" off if you want them.
+
 ## 1.5.3
 
 **The menu opens much faster.** It used to freeze the game for about a second each time, and longer the first time. Sorting your settings is a lot quicker now, and your mods are read once when the game has started.

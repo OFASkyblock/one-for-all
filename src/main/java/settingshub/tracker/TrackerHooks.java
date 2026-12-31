@@ -27,6 +27,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.Identifier;
@@ -34,6 +35,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
@@ -56,8 +59,10 @@ public final class TrackerHooks {
 
 	private static ClientLevel lastLevel;
 	private static int ticks;
-	/** Whether the tab list has an "Area:" line, and whether that's a mining island. */
-	private static boolean hasArea, mining;
+	/** The tab list's "Area:", null when there isn't one. */
+	private static String island;
+	/** What could be the location on the scoreboard. */
+	private static final Set<String> zones = new HashSet<>();
 	/** What the tracker's box says, worked out again a few times a second. */
 	private static TrackerHud.Box box;
 	private static long boxAt;
@@ -77,7 +82,7 @@ public final class TrackerHooks {
 		// SkyHanni's "Hide Sacks Change" and chat filters cancel the sack message; it still counts
 		ClientReceiveMessageEvents.GAME_CANCELED.register(TrackerHooks::onMessage);
 		// Blocks that break in one hit never count as "being broken"
-		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> MiningTracker.INSTANCE.onDig(System.currentTimeMillis()));
+		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> dig(state));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			try {
 				tick(mc);
@@ -163,8 +168,8 @@ public final class TrackerHooks {
 		if (mc.level != lastLevel) {
 			lastLevel = mc.level;
 			t.resetBaselines(now);
-			mining = false;
-			hasArea = false;
+			island = null;
+			zones.clear();
 		}
 		if (mc.player == null || mc.level == null) return;
 
@@ -175,14 +180,20 @@ public final class TrackerHooks {
 		boolean sackMenu = menu && strip(screen.getTitle().getString()).toLowerCase(Locale.ROOT).contains("sack");
 		t.onInventory(inventory(mc.player.getInventory()), menu, sackMenu, now);
 
-		if (mc.gameMode != null && mc.gameMode.isDestroying()) t.onDig(now);
+		if (mc.gameMode != null && mc.gameMode.isDestroying() && mc.hitResult instanceof BlockHitResult hit) dig(mc.level.getBlockState(hit.getBlockPos()));
 
+		t.onlyMining(TrackerConfig.INSTANCE.onlyInMiningAreas);
 		if (++ticks % 10 == 0) {
 			readScoreboard(mc.level.getScoreboard(), now);
 			readTab(mc.getConnection(), now);
+			t.onPlace(Places.kind(island, zones), now);
 		}
 		t.tick(now);
 		goals(mc, now);
+	}
+
+	private static void dig(BlockState state) {
+		if (!state.isAir()) MiningTracker.INSTANCE.onDig(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath(), System.currentTimeMillis());
 	}
 
 	private static void goals(Minecraft mc, long now) {
@@ -227,11 +238,14 @@ public final class TrackerHooks {
 
 	private static void readScoreboard(Scoreboard board, long now) {
 		Objective sidebar = board.getDisplayObjective(DisplaySlot.SIDEBAR);
+		zones.clear();
 		if (sidebar == null) return;
 		for (PlayerScoreEntry entry : board.listPlayerScores(sidebar)) {
 			if (entry.isHidden()) continue;
 			PlayerTeam team = board.getPlayersTeam(entry.owner());
 			String line = strip(PlayerTeam.formatNameForTeam(team, entry.ownerName()).getString());
+			String zone = Places.zone(line);
+			if (zone != null) zones.add(zone);
 			Matcher m = SCOREBOARD_POWDER.matcher(line);
 			if (m.find()) MiningTracker.INSTANCE.onPowder(m.group(1), number(m.group(2)), MiningTracker.PowderSource.SCOREBOARD, now);
 		}
@@ -264,15 +278,7 @@ public final class TrackerHooks {
 				else inPowders = false;
 			}
 		}
-		hasArea = foundArea != null;
-		mining = miningArea(foundArea);
-	}
-
-	static boolean miningArea(String area) {
-		if (area == null) return false;
-		String a = area.toLowerCase(Locale.ROOT);
-		return a.contains("dwarven") || a.contains("crystal hollows") || a.contains("mineshaft") || a.contains("golemforge")
-				|| a.contains("gold mine") || a.contains("deep caverns") || a.contains("glacite");
+		island = foundArea;
 	}
 
 	// ---- drawing ------------------------------------------------------------------------------
@@ -284,8 +290,7 @@ public final class TrackerHooks {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) return;
 		long now = System.currentTimeMillis();
-		boolean show = mining || t.minedHere(now) || (!hasArea || !c.onlyInMiningAreas) && t.recent(now);
-		if (!show) return;
+		if (!t.visible(now)) return;
 		if (c.showCoins) Prices.INSTANCE.wanted(now);
 		if (draw == null) draw = new GuiDraw(mc.font);
 		GuiDraw d = draw.frame(g);

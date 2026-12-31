@@ -209,6 +209,8 @@ public final class MiningTracker {
 	/** Stop counting time this long after the last gain. */
 	static final long IDLE_MS = 60_000;
 	static final long RECENT_MS = 600_000;
+	/** Outside the mining places, how long the box stays after the last block. */
+	private static final long STOPPED_MS = 120_000;
 	/** Withdrawn-from-sacks amounts wait this long to be matched by an inventory gain. */
 	static final long WITHDRAW_MS = 5_000;
 	/** Items taken out of the inventory in a sack menu wait this long for the sack message. */
@@ -218,6 +220,8 @@ public final class MiningTracker {
 	static final long SCOREBOARD_FRESH_MS = 10_000;
 	/** A sack message can come up to 30 seconds after the items went in. */
 	static final long SACK_DELAY_MS = 35_000;
+	/** From breaking a block until it has counted at the latest: a sack message, and an enchanted item waiting for one. */
+	private static final long ON_ITS_WAY_MS = 2 * SACK_DELAY_MS;
 	/** After joining a server the inventory starts empty and fills in; don't count that. */
 	static final long SETTLE_MS = 5_000;
 	/** Items from a menu (Bazaar, trades, a sack) can land a moment after it closes. */
@@ -278,8 +282,12 @@ public final class MiningTracker {
 	private Consumer<String> debug;
 
 	private long activeMs, lastGainAt, lastTickAt;
-	/** The last time you were breaking a block in this world, 0 if you haven't yet. */
-	private long dugAt;
+	/** Whether you're somewhere for mining, unknown in a new world until something says so. */
+	private Places.Kind place = Places.Kind.UNKNOWN;
+	private long worldAt, miningUntil = Long.MIN_VALUE / 2;
+	/** For each item, when you last broke a block that gives it, and when you got some after that. Only in this world. */
+	private final EnumMap<Resource, Long> dugAt = new EnumMap<>(Resource.class), minedAt = new EnumMap<>(Resource.class);
+	private boolean onlyMining;
 	private BiConsumer<Resource, Long> onGain;
 
 	/** Told what was counted and why, one line each, for "/ofa tracker debug". Null turns it off. */
@@ -573,18 +581,50 @@ public final class MiningTracker {
 		powderLast.clear();
 		withdrawn.clear();
 		lost.clear();
-		dugAt = 0;
+		dugAt.clear();
+		minedAt.clear();
+		place = Places.Kind.UNKNOWN;
+		worldAt = now;
 		settle(now);
 	}
 
-	/** You're breaking a block right now. */
-	public void onDig(long now) {
-		dugAt = now;
+	/** Whether only what comes from mining counts, and the box only shows for that. */
+	public void onlyMining(boolean only) {
+		onlyMining = only;
 	}
 
-	/** Both broke blocks in this world and got something from it in the last ten minutes. */
+	/** Where you are now. Once that's known it stays, even if the scoreboard goes away for a moment. */
+	public void onPlace(Places.Kind now_, long now) {
+		if (now_ != Places.Kind.UNKNOWN) place = now_;
+		// What you mined just before leaving can still be on its way into the sacks
+		if (place == Places.Kind.MINING) miningUntil = now + ON_ITS_WAY_MS;
+	}
+
+	/** You're breaking this block right now. */
+	public void onDig(String block, long now) {
+		for (Resource r : Places.drops(block)) dugAt.put(r, now);
+	}
+
+	/**
+	 * Mining somewhere that isn't a mining place: you broke a block and got what it gives. Hitting
+	 * a wall in the Crypts while a ghoul drops gold isn't.
+	 */
 	public boolean minedHere(long now) {
-		return recent(now) && dugAt != 0 && now - dugAt < RECENT_MS;
+		for (Map.Entry<Resource, Long> e : dugAt.entrySet()) if (minedAt.containsKey(e.getKey()) && now - e.getValue() < STOPPED_MS) return true;
+		return false;
+	}
+
+	/** Whether the box should be on screen. */
+	public boolean visible(long now) {
+		if (place == Places.Kind.MINING || minedHere(now)) return true;
+		// Nothing says where you are: better to show it than to hide it for good. Not right after a warp, though
+		return recent(now) && (!onlyMining || place == Places.Kind.UNKNOWN && now - worldAt > 10_000);
+	}
+
+	private boolean counts(Resource r, long now) {
+		if (!onlyMining || r.powder || place == Places.Kind.UNKNOWN || now < miningUntil) return true;
+		Long dug = dugAt.get(r);
+		return dug != null && now - dug < ON_ITS_WAY_MS;
 	}
 
 	/** Watch the inventory without counting it for a few seconds. */
@@ -683,6 +723,11 @@ public final class MiningTracker {
 
 	private void gain(Resource r, long amount, long now, String source) {
 		if (amount <= 0) return;
+		if (!counts(r, now)) {
+			say("not counted: " + number(amount) + " " + r.label + " from " + source + ", you weren't mining it here");
+			return;
+		}
+		minedAt.put(r, now);
 		say("+" + number(amount) + " " + r.label + " from " + source);
 		totals.merge(r, amount, Long::sum);
 		if (lastGainAt == 0 || now - lastGainAt >= IDLE_MS) lastTickAt = now;

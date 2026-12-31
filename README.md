@@ -74,10 +74,10 @@ A box on screen that counts what you mine, with a rate per hour and a timer that
 - Enchanted items count as what they're made of (an Enchanted Diamond is 160 Diamonds, an Enchanted Hard Stone is 576 Hard Stone), so a compactor doesn't throw the numbers off. What a compactor makes inside your sacks isn't counted again.
 - Counts what goes into your sacks and what lands in your inventory. Taking items out of your sacks isn't counted as mining, and neither is anything that changes while a chest, trade or other menu is open.
 - Powder comes from the scoreboard, or from the tab list's Powders widget if your scoreboard doesn't show it.
-- Shows up in the Dwarven Mines, Crystal Hollows, Mineshafts, Golemforge and Deep Caverns, or anywhere else you've mined in the last 10 minutes. You can move it, resize it and pick which items it shows.
+- Shows up on the mining islands (Dwarven Mines, Crystal Hollows, Mineshafts, Golemforge, Gold Mine and Deep Caverns) and at mining spots elsewhere: the Red Sand and Mycelium areas of the Crimson Isle, the Hub's Coal Mine, the Gravel Mines and the Glacial Cave. Anywhere else, like The End or your island, it comes up while you're mining something on the list. You can switch that off, move it, resize it and pick which items it shows.
 - Keep Hypixel's sack notifications on (in `/settings`). The tracker reads them to see what went into your sacks. Hiding them with SkyHanni or a chat filter is fine.
 - Not counted: items from menus (Bazaar, trades, storage), supercrafting, the Bazaar, corpse loot, Crystal Nucleus bundles, Metal Detector finds, your stash, items you drop and pick back up, and powder refunds.
-- Treasure chests you find while mining do count. So does anything on the list you get from mobs or fishing, because Hypixel's messages don't say where those came from.
+- Treasure chests you find while mining do count. So does anything on the list that mobs drop in a mining area, because Hypixel's messages don't say where it came from. Drops anywhere else, like gold from ghouls, don't count unless you switch off "Only in mining areas".
 - If a number looks wrong, `/ofa tracker debug` shows every amount it counts and where it came from.
 
 ### Coins per hour
